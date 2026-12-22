@@ -159,7 +159,7 @@ docker compose exec web python manage.py createsuperuser
 
 Open the React dashboard at `http://localhost:8005/` and sign in with any user account (`createsuperuser` works). From there you can allow or reject a draft, add a source, add a publisher account, and add an AI provider. Admin stays at `http://localhost:8005/admin/`, and the API schema at `http://localhost:8005/api/schema/swagger-ui/`.
 
-Production Compose starts MySQL, Redis, Gunicorn on container port 8000 mapped to host `8005`, a Celery worker, and Beat. The image builds the React app into static files that Django serves. Uploaded media is stored in the `media_data` volume.
+Production Compose starts MySQL, Redis, Gunicorn on container port 8000 mapped to host `8005`, a Celery worker, and Beat. The image builds the React app into static files that Django serves. Uploaded media is stored in `/var/www/content.natiman.dev/mediafiles`, and collected static files are stored in `/var/www/content.natiman.dev/staticfiles`.
 
 ### Development with live reload
 
