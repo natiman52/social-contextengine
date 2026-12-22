@@ -30,15 +30,40 @@ const initial = {
   client_secret: '',
 }
 
-export default function AccountForm({ plugins = [], onSubmit }) {
-  const [form, setForm] = useState(initial)
+function formFromAccount(account) {
+  if (!account) return initial
+  return {
+    ...initial,
+    account_key: account.account_key || '',
+    plugin_type: account.plugin_type || '',
+    format_profile: account.format_profile || '',
+    char_limit: account.char_limit || 280,
+    auto_publish: Boolean(account.auto_publish),
+    is_active: account.is_active !== false,
+    chat_id: account.chat_id || '',
+    client_id: account.client_id || '',
+    redirect_uri: account.redirect_uri || '',
+    author_urn: account.author_urn || '',
+  }
+}
+
+export default function AccountForm({ plugins = [], onSubmit, account = null, onCancel }) {
+  const [form, setForm] = useState(() => formFromAccount(account))
   const [fieldErrors, setFieldErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
-  const [stockProfile, setStockProfile] = useState(true)
-  const [stockLimit, setStockLimit] = useState(true)
+  const [stockProfile, setStockProfile] = useState(!account)
+  const [stockLimit, setStockLimit] = useState(!account)
+  const editing = Boolean(account)
 
   const plugin = form.plugin_type
   const set = (key, value) => setForm((prev) => ({ ...prev, [key]: value }))
+
+  useEffect(() => {
+    setForm(formFromAccount(account))
+    setFieldErrors({})
+    setStockProfile(!account)
+    setStockLimit(!account)
+  }, [account])
 
   useEffect(() => {
     if (!plugin || !DEFAULTS[plugin]) return
@@ -58,7 +83,7 @@ export default function AccountForm({ plugins = [], onSubmit }) {
     setFieldErrors({})
     try {
       await onSubmit(form)
-      setForm({ ...initial, plugin_type: plugins[0] || '' })
+      if (!editing) setForm({ ...initial, plugin_type: plugins[0] || '' })
     } catch (err) {
       if (err.data && typeof err.data === 'object') {
         const mapped = {}
@@ -74,9 +99,10 @@ export default function AccountForm({ plugins = [], onSubmit }) {
 
   return (
     <form className="panel stack" onSubmit={handleSubmit}>
-      <h2>Add an account</h2>
+      <h2>{editing ? `Edit ${account.account_key}` : 'Add an account'}</h2>
       <p className="help">
         Secrets can be <code>env:VAR_NAME</code>. They are stored encrypted and read when posting.
+        {editing ? ' Leave secret fields empty to keep the current values.' : ''}
       </p>
       <label>
         Account key
@@ -225,9 +251,16 @@ export default function AccountForm({ plugins = [], onSubmit }) {
       <label className="check">
         <input type="checkbox" checked={form.is_active} onChange={(e) => set('is_active', e.target.checked)} /> Active
       </label>
-      <button className="btn" type="submit" disabled={submitting}>
-        Add account
-      </button>
+      <div className="row">
+        <button className="btn" type="submit" disabled={submitting}>
+          {editing ? 'Save account' : 'Add account'}
+        </button>
+        {editing && (
+          <button className="ghost" type="button" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+      </div>
     </form>
   )
 }

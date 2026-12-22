@@ -125,6 +125,7 @@ export default function AccountsPage() {
   const { data: pluginsMeta } = useQuery({ queryKey: ['meta', 'plugins'], queryFn: fetchPlugins })
   const { data: accounts = [] } = useQuery({ queryKey: ['accounts'], queryFn: accountsApi.list })
   const [telegramLoginId, setTelegramLoginId] = useState(null)
+  const [editing, setEditing] = useState(null)
 
   const startXConnect = async (account) => {
     const result = await connectXAccount(account.id)
@@ -151,6 +152,16 @@ export default function AccountsPage() {
     },
   })
 
+  const updateMutation = useMutation({
+    mutationFn: ({ id, body }) => accountsApi.patch(id, body),
+    onSuccess: (account) => {
+      toast.push(`Saved account ${account.account_key}.`)
+      setEditing(null)
+      queryClient.invalidateQueries({ queryKey: ['accounts'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard', 'summary'] })
+    },
+  })
+
   const patchMutation = useMutation({
     mutationFn: ({ id, patch }) => accountsApi.patch(id, patch),
     onSuccess: (account, { patch }) => {
@@ -170,7 +181,11 @@ export default function AccountsPage() {
       <div className="split">
         <AccountForm
           plugins={pluginsMeta?.publisher || []}
-          onSubmit={(body) => createMutation.mutateAsync(body)}
+          account={editing}
+          onCancel={() => setEditing(null)}
+          onSubmit={(body) =>
+            editing ? updateMutation.mutateAsync({ id: editing.id, body }) : createMutation.mutateAsync(body)
+          }
         />
         <div className="panel">
           {accounts.length === 0 && <p className="empty">No accounts yet.</p>}
@@ -193,6 +208,9 @@ export default function AccountsPage() {
                 )}
               </p>
               <div className="row">
+                <button type="button" className="ghost" onClick={() => setEditing(account)}>
+                  Edit
+                </button>
                 {account.plugin_type === 'x' && (
                   <button
                     type="button"

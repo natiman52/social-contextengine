@@ -81,7 +81,8 @@ class SourceForm(forms.Form):
     )
     is_active = forms.BooleanField(required=False, initial=True)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, instance=None, **kwargs):
+        self.instance = instance
         super().__init__(*args, **kwargs)
         names = plugin_names("source")
         self.fields["plugin_name"].choices = [(name, name) for name in names]
@@ -114,14 +115,18 @@ class SourceForm(forms.Form):
             bearer_token = (cleaned.get("bearer_token") or "").strip()
             if not users and not tags:
                 self.add_error("users", "Add at least one X user or tag.")
-            if not bearer_token:
+            existing_token = ""
+            if self.instance is not None:
+                existing_token = str((self.instance.config or {}).get("bearer_token") or "")
+            if not bearer_token and not existing_token:
                 self.add_error("bearer_token", "An X source needs a bearer token.")
             if users or tags:
-                if bearer_token:
+                token = bearer_token or existing_token
+                if token:
                     cleaned["config"] = {
                         "users": users,
                         "tags": tags,
-                        "bearer_token": bearer_token,
+                        "bearer_token": token,
                     }
         else:
             raw = (cleaned.get("config_json") or "").strip()
@@ -132,13 +137,19 @@ class SourceForm(forms.Form):
         return cleaned
 
     def save(self) -> SourceConfig:
-        return SourceConfig.objects.create(
-            name=self.cleaned_data["name"].strip(),
-            plugin_name=self.cleaned_data["plugin_name"],
-            config=self.cleaned_data["config"],
-            interval=self.cleaned_data["interval"],
-            is_active=self.cleaned_data["is_active"],
-        )
+        values = {
+            "name": self.cleaned_data["name"].strip(),
+            "plugin_name": self.cleaned_data["plugin_name"],
+            "config": self.cleaned_data["config"],
+            "interval": self.cleaned_data["interval"],
+            "is_active": self.cleaned_data["is_active"],
+        }
+        if self.instance is None:
+            return SourceConfig.objects.create(**values)
+        for key, value in values.items():
+            setattr(self.instance, key, value)
+        self.instance.save()
+        return self.instance
 
 
 class AccountForm(forms.Form):
@@ -191,14 +202,18 @@ class AccountForm(forms.Form):
         widget=forms.TextInput(attrs={"placeholder": "urn:li:person:..."}),
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, instance=None, **kwargs):
+        self.instance = instance
         super().__init__(*args, **kwargs)
         names = plugin_names("publisher")
         self.fields["plugin_type"].choices = [(name, name) for name in names]
 
     def clean_account_key(self):
         key = self.cleaned_data["account_key"]
-        if PublisherAccount.objects.filter(account_key=key).exists():
+        existing = PublisherAccount.objects.filter(account_key=key)
+        if self.instance is not None:
+            existing = existing.exclude(pk=self.instance.pk)
+        if existing.exists():
             raise forms.ValidationError("That account key is already used.")
         return key
 
@@ -219,16 +234,19 @@ class AccountForm(forms.Form):
             "linkedin": ("li_access_token", "author_urn"),
         }.get(plugin)
         stored_as = {"li_access_token": "access_token"}
-        credentials = {}
+        credentials = dict((self.instance.credentials or {}) if self.instance is not None else {})
         if required is None:
             self.add_error("plugin_type", "Add this account from Admin so its credential shape can be set.")
             return cleaned
         for field in required:
             value = (cleaned.get(field) or "").strip()
+            stored_key = stored_as.get(field, field)
+            if not value:
+                value = str(credentials.get(stored_key) or "").strip()
             if not value:
                 self.add_error(field, "Required for this account.")
             else:
-                credentials[stored_as.get(field, field)] = value
+                credentials[stored_key] = value
         optional = {
             "telegram": ("bot_token", "api_id", "api_hash", "session_string", "phone"),
             "x": ("client_secret", "redirect_uri", "access_token", "refresh_token", "expires_at"),
@@ -249,15 +267,21 @@ class AccountForm(forms.Form):
         return cleaned
 
     def save(self) -> PublisherAccount:
-        return PublisherAccount.objects.create(
-            plugin_type=self.cleaned_data["plugin_type"],
-            account_key=self.cleaned_data["account_key"],
-            format_profile=self.cleaned_data["format_profile"].strip(),
-            char_limit=self.cleaned_data["char_limit"],
-            auto_publish=self.cleaned_data["auto_publish"],
-            is_active=self.cleaned_data["is_active"],
-            credentials=self.cleaned_data["credentials"],
-        )
+        values = {
+            "plugin_type": self.cleaned_data["plugin_type"],
+            "account_key": self.cleaned_data["account_key"],
+            "format_profile": self.cleaned_data["format_profile"].strip(),
+            "char_limit": self.cleaned_data["char_limit"],
+            "auto_publish": self.cleaned_data["auto_publish"],
+            "is_active": self.cleaned_data["is_active"],
+            "credentials": self.cleaned_data["credentials"],
+        }
+        if self.instance is None:
+            return PublisherAccount.objects.create(**values)
+        for key, value in values.items():
+            setattr(self.instance, key, value)
+        self.instance.save()
+        return self.instance
 
 
 class ProviderForm(forms.Form):
@@ -281,17 +305,24 @@ class ProviderForm(forms.Form):
     )
     is_active = forms.BooleanField(required=False, initial=True)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, instance=None, **kwargs):
+        self.instance = instance
         super().__init__(*args, **kwargs)
         names = plugin_names("ai")
         self.fields["plugin_name"].choices = [(name, name) for name in names]
+        if instance is not None:
+            self.fields["api_key"].required = False
 
     def clean(self):
         cleaned = super().clean()
         plugin = cleaned.get("plugin_name")
         api_key = (cleaned.get("api_key") or "").strip()
-        if plugin and not api_key:
+        existing_key = ""
+        if self.instance is not None:
+            existing_key = str((self.instance.config or {}).get("api_key") or "")
+        if plugin and not api_key and not existing_key:
             self.add_error("api_key", "Add an API key or an env:VAR_NAME reference.")
+        api_key = api_key or existing_key
         if not plugin or not api_key:
             return cleaned
         config = {"api_key": api_key}
@@ -305,13 +336,19 @@ class ProviderForm(forms.Form):
         return cleaned
 
     def save(self) -> AIProviderConfig:
-        return AIProviderConfig.objects.create(
-            name=self.cleaned_data["name"].strip(),
-            plugin_name=self.cleaned_data["plugin_name"],
-            config=self.cleaned_data["config"],
-            priority=self.cleaned_data["priority"],
-            is_active=self.cleaned_data["is_active"],
-        )
+        values = {
+            "name": self.cleaned_data["name"].strip(),
+            "plugin_name": self.cleaned_data["plugin_name"],
+            "config": self.cleaned_data["config"],
+            "priority": self.cleaned_data["priority"],
+            "is_active": self.cleaned_data["is_active"],
+        }
+        if self.instance is None:
+            return AIProviderConfig.objects.create(**values)
+        for key, value in values.items():
+            setattr(self.instance, key, value)
+        self.instance.save()
+        return self.instance
 
 
 def _parse_object(form: forms.Form, field: str, raw: str) -> dict:

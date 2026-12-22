@@ -275,6 +275,40 @@ def reject_bundle(bundle: DraftBundle) -> DraftBundle:
     return bundle
 
 
+def create_manual_draft(
+    *,
+    body: str,
+    accounts: list[PublisherAccount],
+    asset_kind: str = "none",
+    asset_url: str = "",
+    asset_title: str = "",
+    publish: bool = False,
+) -> DraftBundle:
+    if not accounts:
+        raise ValueError("Choose at least one account.")
+    text = normalize_body(body)
+    kind = asset_kind if asset_kind in {choice.value for choice in DraftVariant.AssetKind} else "none"
+    url = (asset_url or "").strip()
+    if kind == "none" or not url:
+        kind = "none"
+        url = ""
+    bundle = DraftBundle.objects.create(prompt_snapshot="Manual draft")
+    for account in accounts:
+        DraftVariant.objects.create(
+            bundle=bundle,
+            publisher_account=account,
+            format_profile=account.format_profile,
+            body=text,
+            status=DraftVariant.Status.PENDING,
+            asset_kind=kind,
+            asset_url=url,
+            asset_title=(asset_title or url)[:500] if url else "",
+        )
+    if publish:
+        return approve_bundle_validated(bundle)
+    return bundle
+
+
 def reject_variant(variant: DraftVariant) -> DraftVariant:
     if variant.status == DraftVariant.Status.PENDING:
         variant.status = DraftVariant.Status.REJECTED

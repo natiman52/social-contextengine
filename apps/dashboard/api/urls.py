@@ -16,6 +16,7 @@ from apps.dashboard.api.views import (
     SourceUpdateView,
     SynthesizeView,
     UserListCreateView,
+    UserUpdateView,
 )
 
 urlpatterns = [
@@ -44,4 +45,5 @@ urlpatterns = [
     path("providers/<int:pk>/", ProviderUpdateView.as_view(), name="api-provider-detail"),
     path("studio/synthesize/", SynthesizeView.as_view(), name="api-synthesize"),
     path("users/", UserListCreateView.as_view(), name="api-users"),
+    path("users/<int:pk>/", UserUpdateView.as_view(), name="api-user-detail"),
 ]

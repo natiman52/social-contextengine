@@ -1,26 +1,35 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-bg: #efeae2;
-  --color-paper: #fbf8f3;
-  --color-ink: #221e18;
-  --color-muted: #6f675c;
-  --color-line: #ddd4c6;
+  --color-bg: #fffdf6;
+  --color-paper: #ffffff;
+  --color-ink: #2a2416;
+  --color-muted: #6d6248;
+  --color-line: #ead9a0;
   --color-allow: #1d6b43;
   --color-allow-ink: #f4fbf6;
   --color-stop: #9a3b24;
   --color-warn: #8a5a12;
-  --color-warn-bg: #f8efd8;
+  --color-warn-bg: #fff3c4;
   --color-ok-bg: #e5f3ea;
   --color-bad-bg: #f8e6e0;
-  --font-sans: 'Segoe UI', system-ui, sans-serif;
-  --font-serif: Georgia, 'Iowan Old Style', serif;
-  --shadow-card: 0 1px 0 rgba(34, 30, 24, 0.04);
+  --font-sans: 'Google Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-serif: 'Google Sans', 'Segoe UI', system-ui, sans-serif;
+  --shadow-card: 0 8px 24px rgba(90, 70, 10, 0.08);
 }
 
 @layer base {
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
   body {
-    @apply bg-bg text-ink font-sans antialiased text-[15px] leading-[1.45];
+    @apply text-ink font-sans antialiased text-[15px] leading-[1.45];
+    background: linear-gradient(180deg,#ffffff 0%, #fff6cc 28%, #fff5cb 62%, #eedfa1 100%);
+    background-attachment: fixed;
   }
 
   a {
@@ -38,7 +47,9 @@
   button {
     @apply cursor-pointer;
   }
-
+  .btn{
+    color:white;
+  }
   :focus-visible {
     @apply outline-2 outline-ink outline-offset-2;
   }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import FieldErrors from './FieldErrors'
 
 const initial = {
@@ -15,10 +15,36 @@ const initial = {
   is_active: true,
 }
 
-export default function SourceForm({ plugins = [], onSubmit }) {
-  const [form, setForm] = useState(initial)
+function formFromSource(source) {
+  if (!source) return initial
+  return {
+    ...initial,
+    name: source.name || '',
+    plugin_name: source.plugin_name || '',
+    feed_url: source.feed_url || '',
+    channels: source.channels || '',
+    users: source.users || '',
+    tags: source.tags || '',
+    bearer_token: '',
+    config_json:
+      source.plugin_name && !['rss', 'telegram', 'x'].includes(source.plugin_name)
+        ? JSON.stringify(source.config_json || {}, null, 2)
+        : '',
+    interval: source.interval || 300,
+    is_active: source.is_active !== false,
+  }
+}
+
+export default function SourceForm({ plugins = [], onSubmit, source = null, onCancel }) {
+  const [form, setForm] = useState(() => formFromSource(source))
   const [fieldErrors, setFieldErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
+  const editing = Boolean(source)
+
+  useEffect(() => {
+    setForm(formFromSource(source))
+    setFieldErrors({})
+  }, [source])
 
   const plugin = form.plugin_name
   const showRss = plugin === 'rss'
@@ -34,7 +60,7 @@ export default function SourceForm({ plugins = [], onSubmit }) {
     setFieldErrors({})
     try {
       await onSubmit(form)
-      setForm({ ...initial, plugin_name: plugins[0] || '' })
+      if (!editing) setForm({ ...initial, plugin_name: plugins[0] || '' })
     } catch (err) {
       if (err.data && typeof err.data === 'object') {
         const mapped = {}
@@ -50,7 +76,7 @@ export default function SourceForm({ plugins = [], onSubmit }) {
 
   return (
     <form className="panel stack" onSubmit={handleSubmit}>
-      <h2>Add a source</h2>
+      <h2>{editing ? `Edit ${source.name}` : 'Add a source'}</h2>
       <FieldErrors errors={fieldErrors.non_field_errors} />
       <label>
         Name
@@ -120,7 +146,7 @@ export default function SourceForm({ plugins = [], onSubmit }) {
             <input
               value={form.bearer_token}
               onChange={(e) => set('bearer_token', e.target.value)}
-              placeholder="env:X_BEARER_TOKEN"
+              placeholder={editing ? 'Leave empty to keep the current token' : 'env:X_BEARER_TOKEN'}
               autoComplete="off"
             />
             <FieldErrors errors={fieldErrors.bearer_token} />
@@ -153,9 +179,16 @@ export default function SourceForm({ plugins = [], onSubmit }) {
       <label className="check">
         <input type="checkbox" checked={form.is_active} onChange={(e) => set('is_active', e.target.checked)} /> Active
       </label>
-      <button className="btn" type="submit" disabled={submitting}>
-        Add source
-      </button>
+      <div className="row">
+        <button className="btn" type="submit" disabled={submitting}>
+          {editing ? 'Save source' : 'Add source'}
+        </button>
+        {editing && (
+          <button className="ghost" type="button" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+      </div>
     </form>
   )
 }

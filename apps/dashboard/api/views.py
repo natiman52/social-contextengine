@@ -19,6 +19,7 @@ from apps.dashboard.api.serializers import (
     SourceUpdateSerializer,
     UserCreateSerializer,
     UserSerializer,
+    UserUpdateSerializer,
 )
 from apps.ingestion.models import SourceConfig
 from apps.publishing.models import PublishLog, PublisherAccount
@@ -81,6 +82,13 @@ class SourceUpdateView(generics.UpdateAPIView):
     serializer_class = SourceUpdateSerializer
     http_method_names = ["patch", "head", "options"]
 
+    def update(self, request, *args, **kwargs):
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        source = serializer.save()
+        return Response(SourceSerializer(source).data)
+
 
 class AccountListCreateView(generics.ListCreateAPIView):
     queryset = PublisherAccount.objects.all()
@@ -101,6 +109,13 @@ class AccountUpdateView(generics.UpdateAPIView):
     queryset = PublisherAccount.objects.all()
     serializer_class = AccountUpdateSerializer
     http_method_names = ["patch", "head", "options"]
+
+    def update(self, request, *args, **kwargs):
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        account = serializer.save()
+        return Response(AccountSerializer(account).data)
 
 
 class ConnectXAccountView(APIView):
@@ -179,6 +194,13 @@ class ProviderUpdateView(generics.UpdateAPIView):
     serializer_class = ProviderUpdateSerializer
     http_method_names = ["patch", "head", "options"]
 
+    def update(self, request, *args, **kwargs):
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        provider = serializer.save()
+        return Response(ProviderSerializer(provider).data)
+
 
 class SynthesizeView(APIView):
     def post(self, request):
@@ -200,3 +222,17 @@ class UserListCreateView(generics.ListCreateAPIView):
         if self.request.method == "POST":
             return UserCreateSerializer
         return UserSerializer
+
+
+class UserUpdateView(generics.UpdateAPIView):
+    permission_classes = [IsAdminUser]
+    queryset = User.objects.all()
+    serializer_class = UserUpdateSerializer
+    http_method_names = ["patch", "head", "options"]
+
+    def update(self, request, *args, **kwargs):
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        return Response(UserSerializer(user).data)

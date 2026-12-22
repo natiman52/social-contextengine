@@ -126,6 +126,23 @@ class DraftVariantUpdateSerializer(serializers.ModelSerializer):
         return instance
 
 
+class DraftCreateSerializer(serializers.Serializer):
+    body = serializers.CharField()
+    account_ids = serializers.ListField(child=serializers.IntegerField(), allow_empty=False)
+    asset_kind = serializers.CharField(required=False, allow_blank=True)
+    asset_url = serializers.CharField(required=False, allow_blank=True)
+    asset_title = serializers.CharField(required=False, allow_blank=True)
+    asset_file = serializers.FileField(required=False, allow_empty_file=False)
+    publish = serializers.BooleanField(required=False, default=False)
+
+    def validate_account_ids(self, value):
+        ids = []
+        for item in value:
+            if item not in ids:
+                ids.append(item)
+        return ids
+
+
 class DraftBundleSerializer(serializers.ModelSerializer):
     variants = DraftVariantSerializer(many=True, read_only=True)
     source_name = serializers.SerializerMethodField()

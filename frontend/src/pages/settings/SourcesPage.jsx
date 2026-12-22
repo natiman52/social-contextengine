@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchPlugins } from '../../api/dashboard'
 import { sourcesApi } from '../../api/resources'
@@ -10,11 +11,22 @@ export default function SourcesPage() {
   const queryClient = useQueryClient()
   const { data: pluginsMeta } = useQuery({ queryKey: ['meta', 'plugins'], queryFn: fetchPlugins })
   const { data: sources = [] } = useQuery({ queryKey: ['sources'], queryFn: sourcesApi.list })
+  const [editing, setEditing] = useState(null)
 
   const createMutation = useMutation({
     mutationFn: sourcesApi.create,
     onSuccess: (source) => {
       toast.push(`Added source ${source.name}.`)
+      queryClient.invalidateQueries({ queryKey: ['sources'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard', 'summary'] })
+    },
+  })
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, body }) => sourcesApi.patch(id, body),
+    onSuccess: (source) => {
+      toast.push(`Saved source ${source.name}.`)
+      setEditing(null)
       queryClient.invalidateQueries({ queryKey: ['sources'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard', 'summary'] })
     },
@@ -31,12 +43,16 @@ export default function SourcesPage() {
   })
 
   return (
-  <>
+    <>
       <h2>Sources</h2>
       <div className="split">
         <SourceForm
           plugins={pluginsMeta?.source || []}
-          onSubmit={(body) => createMutation.mutateAsync(body)}
+          source={editing}
+          onCancel={() => setEditing(null)}
+          onSubmit={(body) =>
+            editing ? updateMutation.mutateAsync({ id: editing.id, body }) : createMutation.mutateAsync(body)
+          }
         />
         <div className="panel">
           {sources.length === 0 && <p className="empty">No sources yet.</p>}
@@ -53,15 +69,18 @@ export default function SourcesPage() {
               <p className="meta">
                 {source.last_run_at ? `Last pull ${timeAgo(source.last_run_at)}` : 'Not pulled yet'}
               </p>
-              <button
-                type="button"
-                className="ghost"
-                onClick={() =>
-                  toggleMutation.mutate({ id: source.id, is_active: !source.is_active })
-                }
-              >
-                {source.is_active ? 'Pause' : 'Turn on'}
-              </button>
+              <div className="row">
+                <button type="button" className="ghost" onClick={() => setEditing(source)}>
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => toggleMutation.mutate({ id: source.id, is_active: !source.is_active })}
+                >
+                  {source.is_active ? 'Pause' : 'Turn on'}
+                </button>
+              </div>
             </div>
           ))}
         </div>

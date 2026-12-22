@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import ProtectedRoute from './components/ProtectedRoute'
 import AppShell from './components/layout/AppShell'
+import ComposePostPage from './pages/ComposePostPage'
 import LoginPage from './pages/LoginPage'
 import PostDetailPage from './pages/PostDetailPage'
 import PostsPage from './pages/PostsPage'
@@ -22,6 +23,7 @@ export default function AppRoutes() {
       >
         <Route index element={<Navigate to="/posts" replace />} />
         <Route path="posts" element={<PostsPage />} />
+        <Route path="posts/new" element={<ComposePostPage />} />
         <Route path="posts/:id" element={<PostDetailPage />} />
         <Route path="sources" element={<SourcesPage />} />
         <Route path="accounts" element={<AccountsPage />} />

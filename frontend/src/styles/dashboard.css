@@ -17,6 +17,7 @@
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
   min-height: 100vh;
+  background: transparent;
 }
 .side {
   position: sticky;
@@ -27,7 +28,7 @@
   flex-direction: column;
   gap: 22px;
   padding: 22px 14px;
-  background: var(--paper);
+  background: linear-gradient(180deg,rgba(255, 249, 220, 0.88)   0%, rgba(255, 255, 255, 0.94)  55%,  rgba(233, 210, 120, 0.92) 100%);
   border-right: 1px solid var(--line);
 }
 .main {
@@ -54,9 +55,9 @@
 .nav a b { margin-left: auto; font-weight: 600; }
 .nav a.is-current,
 .nav a.active {
-  background: var(--ink);
-  color: var(--paper);
-  border-color: var(--ink);
+  background: #ba9828;
+  color: #ffffff;
+  border-color: #ffffff;
 }
 .nav a, .btn, .ghost {
   display: inline-flex;
@@ -71,9 +72,9 @@
 }
 .btn {
   border-radius: 999px;
-  background: var(--ink);
-  color: var(--paper);
-  border-color: var(--ink);
+  background: #ad8d24;
+  color: #ffffff;
+  border-color: #ffffff;
 }
 .btn.allow { background: var(--allow); border-color: var(--allow); color: var(--allow-ink); }
 .btn.stop { background: transparent; color: var(--stop); border-color: #e3c2b8; }
@@ -88,7 +89,7 @@
   box-shadow: var(--shadow);
 }
 .stat { padding: 14px 16px; }
-.stat b { display: block; font: 600 26px/1 Georgia, serif; }
+.stat b { display: block; font: 600 26px/1 var(--font-sans), 'Google Sans', sans-serif; }
 .stat span { color: var(--muted); font-size: 13px; }
 .messages { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 8px; }
 .messages li { padding: 10px 12px; border-radius: 10px; background: var(--warn-bg); }
@@ -162,7 +163,7 @@ summary { cursor: pointer; color: var(--muted); }
   border-radius: 999px;
   padding: 3px 10px;
   font-size: 13px;
-  background: var(--bg);
+  background: #fff8dc;
 }
 .detail-head {
   display: flex;
@@ -231,6 +232,7 @@ summary { cursor: pointer; color: var(--muted); }
   display: grid;
   place-items: center;
   padding: 24px;
+  background: linear-gradient(180deg, #f6d34a 0%, #ffe98a 28%, #fff6cc 62%, #ffffff 100%);
 }
 .login-box {
   width: min(400px, 100%);

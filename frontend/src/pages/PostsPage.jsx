@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { fetchDrafts } from '../api/drafts'
 import { fetchPublishLogs, fetchSummary } from '../api/dashboard'
 import PendingBundleCard from '../components/posts/PendingBundleCard'
@@ -67,7 +67,12 @@ export default function PostsPage() {
     <>
       <StatCards summary={summary} />
       <section>
-        <h2>Posts to allow</h2>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <h2>Posts to allow</h2>
+          <Link className="btn mb-2" to="/posts/new">
+            New post
+          </Link>
+        </div>
         {isLoading && <p className="meta">Loading…</p>}
         {!isLoading && pending.length === 0 && (
           <p className="empty">Nothing is waiting. Pull sources, then make drafts.</p>

@@ -5,9 +5,11 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.publishing.models import PublisherAccount
 from apps.studio.models import DraftBundle, DraftVariant
 from apps.studio.serializers import (
     DraftBundleSerializer,
+    DraftCreateSerializer,
     DraftVariantSerializer,
     DraftVariantUpdateSerializer,
 )
@@ -15,9 +17,11 @@ from apps.studio.services import (
     BundleApprovalError,
     approve_bundle_validated,
     approve_variant_validated,
+    create_manual_draft,
     reject_bundle,
     reject_variant,
 )
+from apps.studio.uploads import kind_from_url, save_uploaded_asset
 
 
 def _pending_variant_exists():
@@ -29,6 +33,59 @@ def _pending_variant_exists():
 
 class DraftListView(generics.ListAPIView):
     serializer_class = DraftBundleSerializer
+    parser_classes = [JSONParser, FormParser, MultiPartParser]
+
+    def post(self, request, *args, **kwargs):
+        payload = request.data.copy() if hasattr(request.data, "copy") else dict(request.data)
+        raw_ids = payload.get("account_ids")
+        if hasattr(request.data, "getlist"):
+            listed = request.data.getlist("account_ids")
+            if len(listed) > 1:
+                raw_ids = listed
+        if isinstance(raw_ids, str):
+            raw_ids = [part for part in raw_ids.replace("[", "").replace("]", "").split(",") if part.strip()]
+        payload["account_ids"] = raw_ids
+        serializer = DraftCreateSerializer(data=payload)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        accounts = list(
+            PublisherAccount.objects.filter(pk__in=data["account_ids"], is_active=True)
+        )
+        if len(accounts) != len(data["account_ids"]):
+            return Response(
+                {"account_ids": ["Choose active publisher accounts."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        asset_kind = (data.get("asset_kind") or "none").strip().lower()
+        asset_url = (data.get("asset_url") or "").strip()
+        asset_title = (data.get("asset_title") or "").strip()
+        uploaded = data.get("asset_file")
+        if uploaded:
+            try:
+                asset_kind, asset_url = save_uploaded_asset(uploaded, request=request)
+            except ValueError as exc:
+                return Response({"asset_file": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+            asset_title = getattr(uploaded, "name", "") or asset_kind
+        elif asset_url:
+            try:
+                asset_kind = kind_from_url(asset_url, asset_kind)
+            except ValueError as exc:
+                return Response({"asset_url": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            bundle = create_manual_draft(
+                body=data["body"],
+                accounts=accounts,
+                asset_kind=asset_kind,
+                asset_url=asset_url,
+                asset_title=asset_title,
+                publish=bool(data.get("publish")),
+            )
+        except BundleApprovalError as exc:
+            return Response({"errors": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        bundle = DraftBundle.objects.prefetch_related("variants__publisher_account").get(pk=bundle.pk)
+        return Response(DraftBundleSerializer(bundle).data, status=status.HTTP_201_CREATED)
 
     def get_queryset(self):
         queryset = (

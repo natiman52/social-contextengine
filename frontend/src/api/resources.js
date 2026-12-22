@@ -31,3 +31,7 @@ export function fetchUsers() {
 export function createUser(body) {
   return apiRequest('/api/users/', { method: 'POST', body })
 }
+
+export function updateUser(id, body) {
+  return apiRequest(`/api/users/${id}/`, { method: 'PATCH', body })
+}

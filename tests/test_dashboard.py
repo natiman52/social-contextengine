@@ -146,6 +146,117 @@ class DashboardApiTests(APITestCase):
         self.assertEqual(provider.plugin_name, "grok")
         self.assertEqual(provider.priority, 10)
 
+    def test_edit_source_account_and_provider(self):
+        source = SourceConfig.objects.create(
+            name="Feed",
+            plugin_name="rss",
+            config={"feed_url": "https://example.com/feed.xml"},
+            interval=300,
+            is_active=True,
+        )
+        source_response = self.client.patch(
+            f"/api/sources/{source.pk}/",
+            {
+                "name": "Updated feed",
+                "plugin_name": "rss",
+                "feed_url": "https://example.com/new.xml",
+                "interval": 180,
+                "is_active": True,
+            },
+            format="json",
+        )
+        self.assertEqual(source_response.status_code, 200)
+        source.refresh_from_db()
+        self.assertEqual(source.name, "Updated feed")
+        self.assertEqual(source.config["feed_url"], "https://example.com/new.xml")
+        self.assertEqual(source.interval, 180)
+
+        account = PublisherAccount.objects.create(
+            plugin_type="telegram",
+            account_key="tg_edit",
+            format_profile="short_post",
+            char_limit=280,
+            credentials={"chat_id": "@old", "bot_token": "keep-me"},
+        )
+        account_response = self.client.patch(
+            f"/api/accounts/{account.pk}/",
+            {
+                "account_key": "tg_edit",
+                "plugin_type": "telegram",
+                "format_profile": "short_post",
+                "char_limit": 400,
+                "chat_id": "@new",
+                "is_active": True,
+                "auto_publish": False,
+            },
+            format="json",
+        )
+        self.assertEqual(account_response.status_code, 200)
+        account.refresh_from_db()
+        self.assertEqual(account.char_limit, 400)
+        self.assertEqual(account.credentials["chat_id"], "@new")
+        self.assertEqual(account.credentials["bot_token"], "keep-me")
+
+        provider = AIProviderConfig.objects.create(
+            name="Grok",
+            plugin_name="grok",
+            config={"api_key": "keep-key", "model": "old"},
+            priority=10,
+        )
+        provider_response = self.client.patch(
+            f"/api/providers/{provider.pk}/",
+            {
+                "name": "Grok main",
+                "plugin_name": "grok",
+                "model": "grok-4-latest",
+                "priority": 5,
+                "is_active": True,
+            },
+            format="json",
+        )
+        self.assertEqual(provider_response.status_code, 200)
+        provider.refresh_from_db()
+        self.assertEqual(provider.name, "Grok main")
+        self.assertEqual(provider.priority, 5)
+        self.assertEqual(provider.config["api_key"], "keep-key")
+        self.assertEqual(provider.config["model"], "grok-4-latest")
+
+    def test_create_manual_draft_and_publish_now(self):
+        account = PublisherAccount.objects.create(
+            plugin_type="telegram",
+            account_key="tg_manual",
+            format_profile="short_post",
+            char_limit=280,
+            credentials={"bot_token": "t", "chat_id": "@c"},
+        )
+        created = self.client.post(
+            "/api/drafts/",
+            {
+                "body": "Manual draft with enough text to meet the minimum length required before approval.",
+                "account_ids": [account.pk],
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201)
+        bundle = DraftBundle.objects.get(pk=created.json()["id"])
+        variant = bundle.variants.get()
+        self.assertEqual(variant.status, DraftVariant.Status.PENDING)
+        self.assertEqual(variant.publisher_account_id, account.pk)
+
+        with patch("apps.studio.services.publish_variant.delay") as delay:
+            with self.captureOnCommitCallbacks(execute=True):
+                published = self.client.post(
+                    "/api/drafts/",
+                    {
+                        "body": "Instant post with enough text to meet the minimum length required before approval.",
+                        "account_ids": [account.pk],
+                        "publish": True,
+                    },
+                    format="json",
+                )
+        self.assertEqual(published.status_code, 201)
+        delay.assert_called_once()
+
     def test_pause_source(self):
         source = SourceConfig.objects.create(
             name="Feed",
