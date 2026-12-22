@@ -41,20 +41,6 @@ def parse_reactions(raw: str) -> list[str]:
     return [part.strip() for part in (raw or "").split(",") if part.strip()]
 
 
-def choose_reaction(raw: str, post_text: str = "") -> str:
-    options = parse_reactions(raw)
-    if not options:
-        return (raw or "").strip() or "Keep the source reaction."
-    best = options[0]
-    best_score = _hint_score(best, post_text)
-    for option in options[1:]:
-        score = _hint_score(option, post_text)
-        if score > best_score:
-            best = option
-            best_score = score
-    return best
-
-
 def _hint_score(reaction: str, post_text: str) -> int:
     reaction_l = reaction.lower()
     post_l = post_text.lower()
@@ -76,7 +62,7 @@ def publisher_notes(plugin_type: str, post_text: str = "") -> dict[str, str]:
     raw_reaction = row.reaction or "Keep the source reaction. Do not invent hype."
     return {
         "note": row.note or f"Publishing form: {plugin_type}. Plain text.",
-        "reaction": choose_reaction(raw_reaction, post_text),
+        "reaction": parse_reactions(raw_reaction, post_text),
         "tone": row.tone or "Clear and factual.",
     }
 
