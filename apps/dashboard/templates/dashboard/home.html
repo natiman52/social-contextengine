@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard · Content Engine</title>
+  <style>
+    :root {
+      --bg: #efeae2;
+      --paper: #fbf8f3;
+      --ink: #221e18;
+      --muted: #6f675c;
+      --line: #ddd4c6;
+      --allow: #1d6b43;
+      --allow-ink: #f4fbf6;
+      --stop: #9a3b24;
+      --warn: #8a5a12;
+      --warn-bg: #f8efd8;
+      --ok-bg: #e5f3ea;
+      --bad-bg: #f8e6e0;
+      --shadow: 0 1px 0 rgba(34, 30, 24, 0.04);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15px/1.45 "Segoe UI", system-ui, sans-serif;
+    }
+    a { color: inherit; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .shell {
+      display: grid;
+      grid-template-columns: 232px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+    .side {
+      position: sticky;
+      top: 0;
+      align-self: start;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      padding: 22px 14px;
+      background: var(--paper);
+      border-right: 1px solid var(--line);
+    }
+    .main {
+      min-width: 0;
+      width: min(960px, 100%);
+      padding: 28px 28px 48px;
+    }
+    .eyebrow {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    h1 { margin: 2px 0 0; font: 600 26px/1.1 Georgia, "Iowan Old Style", serif; }
+    .who { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+    .nav { display: flex; flex-direction: column; gap: 4px; }
+    .side-actions { margin-top: auto; display: grid; gap: 6px; }
+    .side-actions form { margin: 0; }
+    .nav a, .side-actions .ghost, .side-actions button {
+      width: 100%;
+      justify-content: flex-start;
+      border-radius: 10px;
+      box-shadow: none;
+    }
+    .nav a b { margin-left: auto; font-weight: 600; }
+    .nav a.is-current {
+      background: var(--ink);
+      color: var(--paper);
+      border-color: var(--ink);
+    }
+    .nav a, .btn, .ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      border-radius: 999px;
+      padding: 7px 12px;
+      text-decoration: none;
+      box-shadow: var(--shadow);
+    }
+    .btn {
+      border-radius: 999px;
+      background: var(--ink);
+      color: var(--paper);
+      border-color: var(--ink);
+    }
+    .btn.allow { background: var(--allow); border-color: var(--allow); color: var(--allow-ink); }
+    .btn.stop { background: transparent; color: var(--stop); border-color: #e3c2b8; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .ghost { background: transparent; }
+    .side .nav a, .side .side-actions .ghost, .side .side-actions button {
+      width: 100%;
+      justify-content: flex-start;
+      border-radius: 10px;
+      box-shadow: none;
+    }
+    .side .nav a.is-current {
+      background: var(--ink);
+      color: var(--paper);
+      border-color: var(--ink);
+    }
+    .inline { display: inline; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 22px; }
+    .stat, .panel, .card, .note {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+    }
+    .stat { padding: 14px 16px; }
+    .stat b { display: block; font: 600 26px/1 Georgia, serif; }
+    .stat span { color: var(--muted); font-size: 13px; }
+    .messages { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 8px; }
+    .messages li { padding: 10px 12px; border-radius: 10px; background: var(--warn-bg); }
+    .messages .success { background: var(--ok-bg); }
+    .messages .error { background: var(--bad-bg); }
+    section { margin: 28px 0; scroll-margin-top: 16px; }
+    h2 { margin: 0 0 12px; font: 600 22px/1.2 Georgia, serif; }
+    .split { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 14px; align-items: start; }
+    .panel, .card { padding: 16px; }
+    .stack { display: grid; gap: 12px; }
+    label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+    label.check { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+    input, select, textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      background: #fff;
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    textarea { min-height: 140px; resize: vertical; }
+    .help, .meta, .summary { color: var(--muted); font-size: 13px; }
+    .errorlist { list-style: none; padding: 0; margin: 4px 0 0; color: var(--stop); font-size: 13px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .item {
+      padding: 12px 0;
+      border-top: 1px solid var(--line);
+    }
+    .item:first-child { border-top: 0; padding-top: 0; }
+    .item h3 { margin: 0; font-size: 16px; }
+    .pill {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 12px;
+      background: var(--warn-bg);
+      color: var(--warn);
+    }
+    .pill.on, .pill.SUCCESS, .pill.PUBLISHED, .pill.APPROVED { background: var(--ok-bg); color: var(--allow); }
+    .pill.off, .pill.FAILED, .pill.REJECTED { background: var(--bad-bg); color: var(--stop); }
+    .pill.PARTIAL, .pill.QUEUED { background: var(--warn-bg); color: var(--warn); }
+    .count { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+    .count.over { color: var(--stop); font-weight: 600; }
+    .post-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+    details { margin-top: 8px; }
+    summary { cursor: pointer; color: var(--muted); }
+    .src { margin: 8px 0 0; padding-left: 18px; }
+    .src a { color: var(--allow); }
+    .actions { margin-top: 10px; }
+    .empty { color: var(--muted); margin: 0; }
+    .js [data-for] { display: none; }
+    .js [data-for].is-on { display: grid; gap: 12px; }
+    @media (max-width: 800px) {
+      .shell { grid-template-columns: 168px minmax(0, 1fr); }
+      .side { padding: 16px 10px; gap: 14px; }
+      .main { padding: 16px 12px 32px; }
+      .stats, .split { grid-template-columns: 1fr; }
+      h1 { font-size: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="side">
+      <div>
+        <p class="eyebrow">Content Engine</p>
+        <h1>Dashboard</h1>
+        <p class="who">{{ request.user.get_username }}</p>
+      </div>
+      <nav class="nav" aria-label="Sections">
+        <a href="#posts">Posts <b>{{ pending_count }}</b></a>
+        <a href="#sources">Sources</a>
+        <a href="#accounts">Accounts</a>
+        <a href="#providers">Providers</a>
+      </nav>
+      <div class="side-actions">
+        <form method="post">
+          {% csrf_token %}
+          <button class="ghost" name="action" value="poll">Pull sources</button>
+        </form>
+        <form method="post">
+          {% csrf_token %}
+          <button class="ghost" name="action" value="synthesize">Make drafts</button>
+        </form>
+        <a class="ghost" href="{% url 'admin:index' %}">Admin</a>
+        <form method="post" action="{% url 'admin:logout' %}">
+          {% csrf_token %}
+          <button class="ghost">Log out</button>
+        </form>
+      </div>
+    </aside>
+    <main class="main">
+
+    <div class="stats">
+      <div class="stat"><b>{{ pending_count }}</b><span>waiting for a decision</span></div>
+      <div class="stat"><b>{{ active_sources }}</b><span>sources pulling</span></div>
+      <div class="stat"><b>{{ active_accounts }}</b><span>accounts active</span></div>
+    </div>
+
+    {% if messages %}
+      <ul class="messages">
+        {% for message in messages %}
+          <li class="{{ message.tags }}">{{ message }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+
+    <section id="posts">
+      <h2>Posts to allow</h2>
+      {% if pending %}
+        <div class="stack">
+          {% for bundle in pending %}
+            <article class="card">
+              <div class="post-head">
+                <div>
+                  <span class="pill">Pending</span>
+                  <strong>Bundle {{ bundle.pk }}</strong>
+                  <span class="meta">
+                    {% if bundle.raw_group %}
+                      · {{ bundle.raw_group.source.name }}
+                    {% elif bundle.preview_items %}
+                      · {{ bundle.preview_items.0.source.name }}
+                    {% endif %}
+                    · {{ bundle.created_at|timesince }} ago
+                  </span>
+                </div>
+              </div>
+              <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="bundle_id" value="{{ bundle.pk }}">
+                {% for variant in bundle.draft_variants %}
+                  <div class="item">
+                    <h3>{{ variant.publisher_account.account_key }}</h3>
+                    <p class="meta">{{ variant.publisher_account.plugin_type }} · {{ variant.format_profile }} · {{ variant.get_status_display }}</p>
+                    <label>
+                      Post text
+                      <textarea name="body_{{ variant.id }}" data-limit="{{ variant.publisher_account.char_limit }}">{{ variant.body }}</textarea>
+                    </label>
+                    <p class="count">{{ variant.body|length }} / {{ variant.publisher_account.char_limit }}</p>
+                  </div>
+                {% empty %}
+                  <p class="empty">This bundle has no draft text.</p>
+                {% endfor %}
+                <div class="row actions">
+                  {% if bundle.draft_variants %}
+                    <button class="btn allow" name="action" value="approve" data-allow>Allow post</button>
+                    <button class="ghost" name="action" value="save">Save text</button>
+                  {% endif %}
+                  <button class="btn stop" name="action" value="reject">Reject</button>
+                </div>
+              </form>
+              {% if bundle.preview_items %}
+                <details>
+                  <summary>Source items</summary>
+                  <ul class="src">
+                    {% for item in bundle.preview_items %}
+                      <li>
+                        {% if item.source_url %}
+                          <a href="{{ item.source_url }}">{{ item.title|default:item.external_id }}</a>
+                        {% else %}
+                          {{ item.title|default:item.external_id }}
+                        {% endif %}
+                      </li>
+                    {% endfor %}
+                  </ul>
+                </details>
+              {% endif %}
+            </article>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="empty">Nothing is waiting. Pull sources, then make drafts.</p>
+      {% endif %}
+
+      {% if recent or logs %}
+        <div class="split" style="margin-top: 14px;">
+          <div class="panel">
+            <h2>Recent decisions</h2>
+            {% for bundle in recent %}
+              <div class="item">
+                <span class="pill">Bundle</span>
+                Bundle {{ bundle.pk }}
+                <p class="meta">
+                  {% for variant in bundle.draft_variants %}
+                    {{ variant.publisher_account.account_key }}{% if not forloop.last %}, {% endif %}
+                  {% endfor %}
+                  · {{ bundle.updated_at|timesince }} ago
+                </p>
+              </div>
+            {% empty %}
+              <p class="empty">No earlier bundles.</p>
+            {% endfor %}
+          </div>
+          <div class="panel">
+            <h2>Publish log</h2>
+            {% for log in logs %}
+              <div class="item">
+                <span class="pill {{ log.status }}">{{ log.get_status_display }}</span>
+                {{ log.account.account_key }}
+                <p class="meta">
+                  {% if log.external_post_id %}{{ log.external_post_id }} · {% endif %}
+                  {{ log.updated_at|timesince }} ago
+                  {% if log.error %}<br>{{ log.error|truncatechars:180 }}{% endif %}
+                </p>
+              </div>
+            {% empty %}
+              <p class="empty">No publish attempts yet.</p>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+    </section>
+
+    <section id="sources">
+      <h2>Sources</h2>
+      <div class="split">
+        <form id="source-form" class="panel stack" method="post">
+          {% csrf_token %}
+          <h2>Add a source</h2>
+          {{ source_form.non_field_errors }}
+          <label>Name {{ source_form.name }} {{ source_form.name.errors }}</label>
+          <label>Type {{ source_form.plugin_name }} {{ source_form.plugin_name.errors }}</label>
+          <div data-for="rss">
+            <label>Feed URL {{ source_form.feed_url }} {{ source_form.feed_url.errors }}</label>
+          </div>
+          <div data-for="telegram">
+            <label>Channels {{ source_form.channels }} {{ source_form.channels.errors }}</label>
+            <label>Pages to read {{ source_form.page_limit }} {{ source_form.page_limit.errors }}</label>
+          </div>
+          <div data-for="other">
+            <label>Config JSON {{ source_form.config_json }} {{ source_form.config_json.errors }}</label>
+          </div>
+          <label>Interval {{ source_form.interval }} {{ source_form.interval.errors }}
+            <span class="help">{{ source_form.interval.help_text }}</span>
+          </label>
+          <label class="check">{{ source_form.is_active }} Active</label>
+          <button class="btn" name="action" value="add_source">Add source</button>
+        </form>
+        <div class="panel">
+          {% for source in sources %}
+            <div class="item">
+              <div class="row">
+                <h3>{{ source.obj.name }}</h3>
+                <span class="pill {% if source.obj.is_active %}on{% else %}off{% endif %}">
+                  {% if source.obj.is_active %}On{% else %}Paused{% endif %}
+                </span>
+                <span class="meta">{{ source.obj.plugin_name }} · every {{ source.obj.interval }}s</span>
+              </div>
+              {% if source.summary %}<p class="summary">{{ source.summary }}</p>{% endif %}
+              <p class="meta">
+                {% if source.obj.last_run_at %}
+                  Last pull {{ source.obj.last_run_at|timesince }} ago
+                {% else %}
+                  Not pulled yet
+                {% endif %}
+              </p>
+              <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="source_id" value="{{ source.obj.pk }}">
+                <button class="ghost" name="action" value="toggle_source">
+                  {% if source.obj.is_active %}Pause{% else %}Turn on{% endif %}
+                </button>
+              </form>
+            </div>
+          {% empty %}
+            <p class="empty">No sources yet.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <section id="accounts">
+      <h2>Accounts</h2>
+      <div class="split">
+        <form id="account-form" class="panel stack" method="post">
+          {% csrf_token %}
+          <h2>Add an account</h2>
+          <p class="help">Secrets can be <code>env:VAR_NAME</code>. They are stored encrypted and read when posting.</p>
+          {{ account_form.non_field_errors }}
+          <label>Account key {{ account_form.account_key }} {{ account_form.account_key.errors }}</label>
+          <label>Network {{ account_form.plugin_type }} {{ account_form.plugin_type.errors }}</label>
+          <label>Format {{ account_form.format_profile }} {{ account_form.format_profile.errors }}
+            <span class="help">{{ account_form.format_profile.help_text }}</span>
+          </label>
+          <label>Character limit {{ account_form.char_limit }} {{ account_form.char_limit.errors }}</label>
+          <div data-for="telegram">
+            <label>Channel {{ account_form.chat_id }} {{ account_form.chat_id.errors }}</label>
+            <label>API id {{ account_form.api_id }} {{ account_form.api_id.errors }}</label>
+            <label>API hash {{ account_form.api_hash }} {{ account_form.api_hash.errors }}</label>
+            <label>Phone {{ account_form.phone }} {{ account_form.phone.errors }}</label>
+            <label>Session string {{ account_form.session_string }} {{ account_form.session_string.errors }}</label>
+            <label>Bot token {{ account_form.bot_token }} {{ account_form.bot_token.errors }}</label>
+          </div>
+          <div data-for="x">
+            <label>Client id {{ account_form.client_id }} {{ account_form.client_id.errors }}</label>
+            <label>Client secret {{ account_form.client_secret }} {{ account_form.client_secret.errors }}</label>
+            <label>Callback URL {{ account_form.redirect_uri }} {{ account_form.redirect_uri.errors }}</label>
+          </div>
+          <div data-for="linkedin">
+            <label>Access token {{ account_form.li_access_token }} {{ account_form.li_access_token.errors }}</label>
+            <label>Author URN {{ account_form.author_urn }} {{ account_form.author_urn.errors }}</label>
+            <label>Refresh token {{ account_form.refresh_token }} {{ account_form.refresh_token.errors }}</label>
+            <label>Expires at {{ account_form.expires_at }} {{ account_form.expires_at.errors }}</label>
+            <label>Client id {{ account_form.client_id }} {{ account_form.client_id.errors }}</label>
+            <label>Client secret {{ account_form.client_secret }} {{ account_form.client_secret.errors }}</label>
+          </div>
+          <label class="check">{{ account_form.auto_publish }} Auto-publish without waiting</label>
+          <label class="check">{{ account_form.is_active }} Active</label>
+          <button class="btn" name="action" value="add_account">Add account</button>
+        </form>
+        <div class="panel">
+          {% for account in accounts %}
+            <div class="item">
+              <div class="row">
+                <h3>{{ account.account_key }}</h3>
+                <span class="pill {% if account.is_active %}on{% else %}off{% endif %}">
+                  {% if account.is_active %}On{% else %}Paused{% endif %}
+                </span>
+              </div>
+              <p class="meta">
+                {{ account.plugin_type }} · {{ account.format_profile }} · {{ account.char_limit }} characters
+                · auto-publish {% if account.auto_publish %}on{% else %}off{% endif %}
+              </p>
+              <form class="row" method="post">
+                {% csrf_token %}
+                <input type="hidden" name="account_id" value="{{ account.pk }}">
+                <button class="ghost" name="action" value="toggle_account">
+                  {% if account.is_active %}Pause{% else %}Turn on{% endif %}
+                </button>
+                <button class="ghost" name="action" value="toggle_auto">
+                  {% if account.auto_publish %}Turn auto-publish off{% else %}Turn auto-publish on{% endif %}
+                </button>
+              </form>
+            </div>
+          {% empty %}
+            <p class="empty">No accounts yet.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <section id="providers">
+      <h2>AI providers</h2>
+      <div class="split">
+        <form id="provider-form" class="panel stack" method="post">
+          {% csrf_token %}
+          <h2>Add a provider</h2>
+          {{ provider_form.non_field_errors }}
+          <label>Name {{ provider_form.name }} {{ provider_form.name.errors }}</label>
+          <label>Type {{ provider_form.plugin_name }} {{ provider_form.plugin_name.errors }}</label>
+          <label>API key {{ provider_form.api_key }} {{ provider_form.api_key.errors }}</label>
+          <label>Model {{ provider_form.model }} {{ provider_form.model.errors }}</label>
+          <div data-for="grok">
+            <label>Base URL {{ provider_form.base_url }} {{ provider_form.base_url.errors }}</label>
+          </div>
+          <label>Priority {{ provider_form.priority }} {{ provider_form.priority.errors }}
+            <span class="help">{{ provider_form.priority.help_text }}</span>
+          </label>
+          <label class="check">{{ provider_form.is_active }} Active</label>
+          <button class="btn" name="action" value="add_provider">Add provider</button>
+        </form>
+        <div class="panel">
+          {% for provider in providers %}
+            <div class="item">
+              <div class="row">
+                <h3>{{ provider.obj.name }}</h3>
+                <span class="pill {% if provider.obj.is_active %}on{% else %}off{% endif %}">
+                  {% if provider.obj.is_active %}On{% else %}Paused{% endif %}
+                </span>
+                <span class="meta">{{ provider.obj.plugin_name }} · priority {{ provider.obj.priority }}</span>
+              </div>
+              {% if provider.summary %}<p class="summary">{{ provider.summary }}</p>{% endif %}
+              <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="provider_id" value="{{ provider.obj.pk }}">
+                <button class="ghost" name="action" value="toggle_provider">
+                  {% if provider.obj.is_active %}Pause{% else %}Turn on{% endif %}
+                </button>
+              </form>
+            </div>
+          {% empty %}
+            <p class="empty">No providers yet. Drafts need one active provider.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+    </main>
+  </div>
+  <script>
+    document.documentElement.classList.add("js");
+
+    const sectionLinks = [...document.querySelectorAll(".nav a")];
+    const sections = sectionLinks
+      .map((link) => document.querySelector(link.getAttribute("href")))
+      .filter(Boolean);
+    const markCurrent = () => {
+      let current = sections[0];
+      sections.forEach((section) => {
+        if (section.getBoundingClientRect().top <= 96) current = section;
+      });
+      sectionLinks.forEach((link) => {
+        link.classList.toggle("is-current", current && link.getAttribute("href") === "#" + current.id);
+      });
+    };
+    if (sections.length) {
+      markCurrent();
+      window.addEventListener("scroll", markCurrent, { passive: true });
+      window.addEventListener("hashchange", markCurrent);
+      sectionLinks.forEach((link) => {
+        link.addEventListener("click", () => {
+          sectionLinks.forEach((other) => other.classList.toggle("is-current", other === link));
+        });
+      });
+    }
+
+    function showFor(form) {
+      const select = form.querySelector("select");
+      if (!select) return;
+      const known = new Set();
+      form.querySelectorAll("[data-for]").forEach((box) => known.add(box.dataset.for));
+      const apply = () => {
+        const value = known.has(select.value) ? select.value : "other";
+        form.querySelectorAll("[data-for]").forEach((box) => {
+          box.classList.toggle("is-on", box.dataset.for === value);
+        });
+      };
+      select.addEventListener("change", apply);
+      apply();
+      return apply;
+    }
+
+    const sourceForm = document.getElementById("source-form");
+    const accountForm = document.getElementById("account-form");
+    const providerForm = document.getElementById("provider-form");
+    if (sourceForm) showFor(sourceForm);
+    if (providerForm) showFor(providerForm);
+
+    const defaults = {
+      telegram: ["short_post", "4096"],
+      x: ["short_post", "280"],
+      linkedin: ["linkedin_post", "3000"],
+    };
+    const stockProfiles = new Set(["", "short_post", "linkedin_post"]);
+    const stockLimits = new Set(["", "280", "4096", "3000"]);
+
+    if (accountForm) {
+      const select = accountForm.querySelector("select");
+      const profile = accountForm.querySelector("[name$='format_profile']");
+      const limit = accountForm.querySelector("[name$='char_limit']");
+      const apply = showFor(accountForm);
+      select.addEventListener("change", () => {
+        const next = defaults[select.value];
+        if (next && stockProfiles.has(profile.value)) profile.value = next[0];
+        if (next && stockLimits.has(limit.value)) limit.value = next[1];
+        apply();
+      });
+      if (!profile.value && defaults[select.value]) {
+        profile.value = defaults[select.value][0];
+        limit.value = defaults[select.value][1];
+      }
+    }
+
+    const firstError = document.querySelector(".errorlist");
+    if (firstError) {
+      const form = firstError.closest("form");
+      if (form) form.scrollIntoView({ block: "start" });
+    }
+
+    document.querySelectorAll("form").forEach((form) => {
+      const areas = [...form.querySelectorAll("textarea[data-limit]")];
+      const allow = form.querySelector("[data-allow]");
+      if (!areas.length || !allow) return;
+      const sync = () => {
+        let blocked = false;
+        areas.forEach((area) => {
+          const max = Number(area.dataset.limit);
+          const count = area.parentElement.parentElement.querySelector(".count");
+          const size = area.value.length;
+          if (count) {
+            count.textContent = size + " / " + max;
+            count.classList.toggle("over", size > max);
+          }
+          if (!area.value.trim() || size > max) blocked = true;
+        });
+        allow.disabled = blocked;
+      };
+      areas.forEach((area) => area.addEventListener("input", sync));
+      sync();
+    });
+  </script>
+</body>
+</html>

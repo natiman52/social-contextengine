@@ -1,0 +1,55 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-bg: #efeae2;
+  --color-paper: #fbf8f3;
+  --color-ink: #221e18;
+  --color-muted: #6f675c;
+  --color-line: #ddd4c6;
+  --color-allow: #1d6b43;
+  --color-allow-ink: #f4fbf6;
+  --color-stop: #9a3b24;
+  --color-warn: #8a5a12;
+  --color-warn-bg: #f8efd8;
+  --color-ok-bg: #e5f3ea;
+  --color-bad-bg: #f8e6e0;
+  --font-sans: 'Segoe UI', system-ui, sans-serif;
+  --font-serif: Georgia, 'Iowan Old Style', serif;
+  --shadow-card: 0 1px 0 rgba(34, 30, 24, 0.04);
+}
+
+@layer base {
+  body {
+    @apply bg-bg text-ink font-sans antialiased text-[15px] leading-[1.45];
+  }
+
+  a {
+    @apply text-inherit;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  button {
+    @apply cursor-pointer;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-ink outline-offset-2;
+  }
+
+  h1 {
+    @apply mt-0.5 mb-0 font-serif text-[26px] font-semibold leading-tight;
+  }
+
+  h2 {
+    @apply mt-0 mb-3 font-serif text-[22px] font-semibold leading-snug;
+  }
+}
+
+@import './styles/dashboard.css';

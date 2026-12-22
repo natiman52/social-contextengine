@@ -1,0 +1,12 @@
+.env
+__pycache__/
+*.py[cod]
+db.sqlite3
+test_db.sqlite3
+staticfiles/
+media/
+.venv/
+.venv2/
+frontend/node_modules/
+*.egg-info/
+.pytest_cache/
