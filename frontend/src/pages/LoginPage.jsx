@@ -23,6 +23,7 @@ export default function LoginPage() {
     setErrors([])
     try {
       await login(username, password)
+      toast.push('Sign-in successful.', 'success')
       navigate(location.state?.from || '/', { replace: true })
     } catch (err) {
       const detail = err.data?.non_field_errors || err.data?.detail

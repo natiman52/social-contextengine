@@ -34,7 +34,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --no-index --find-links=/wheels -r requirements.txt \
     && rm -rf /wheels
 COPY . .
-COPY --from=frontend /app/apps/dashboard/static/app ./apps/dashboard/static/app
+COPY --from=frontend /app/static/app ./static/app
 RUN chmod +x entrypoint.sh \
     && python manage.py collectstatic --noinput \
     && chown -R appuser:appuser /app
