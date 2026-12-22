@@ -62,7 +62,7 @@ def publisher_notes(plugin_type: str, post_text: str = "") -> dict[str, str]:
     raw_reaction = row.reaction or "Keep the source reaction. Do not invent hype."
     return {
         "note": row.note or f"Publishing form: {plugin_type}. Plain text.",
-        "reaction": parse_reactions(raw_reaction, post_text),
+        "reaction": parse_reactions(raw_reaction),
         "tone": row.tone or "Clear and factual.",
     }
 
