@@ -1,9 +1,6 @@
 services:
   db:
-    build:
-      context: .
-      dockerfile: Dockerfile.db
-    image: content-engine-db
+    image: mysql:8.4
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: ${DB_NAME:-content_engine}
