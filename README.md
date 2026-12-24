@@ -113,12 +113,13 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 | --- | --- | --- |
 | `DJANGO_SECRET_KEY` | Django secret | `dev-only-change-me` |
 | `DJANGO_DEBUG` | `1` enables debug | `0` |
-| `DJANGO_ALLOWED_HOSTS` | Comma-separated hosts | `localhost,127.0.0.1,test.natiman.dev` |
+| `DJANGO_ALLOWED_HOSTS` | Comma-separated hosts | `localhost,127.0.0.1,test.natiman.dev,content.natiman.dev` |
+| `CSRF_TRUSTED_ORIGINS` | HTTPS and local origins allowed to submit forms | `http://localhost:8005,http://127.0.0.1:8005,http://localhost:5173,https://content.natiman.dev` |
 | `FIELD_ENCRYPTION_KEY` | Fernet key for encrypted JSON fields | Dev-only zero key; replace it |
 | `DB_NAME` / `DB_USER` / `DB_PASSWORD` / `DB_HOST` / `DB_PORT` | MySQL connection | `content_engine` / `content` / `content` / empty / `3306` |
 | `MYSQL_ROOT_PASSWORD` | Compose MySQL root password | `root` |
 | `REDIS_URL` | Celery broker and result backend | `redis://localhost:6379/0` |
-| `CORS_ALLOWED_ORIGINS` | Browser origins allowed to call the API | `http://localhost:5173` |
+| `CORS_ALLOWED_ORIGINS` | Browser origins allowed to call the API | `http://localhost:5173,https://content.natiman.dev` |
 | `PUBLIC_BASE_URL` | Absolute origin prepended to uploaded media URLs | empty, so uploads stay relative `/media/...` |
 | `GEMINI_API_KEY` | Gemini key when a provider uses `env:GEMINI_API_KEY` | empty |
 | `GROK_API_KEY` | Grok key when a provider uses `env:GROK_API_KEY` | empty |
