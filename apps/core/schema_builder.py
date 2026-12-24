@@ -8,6 +8,10 @@ class Step1Schema(BaseModel):
         default_factory=list,
         description="All relevant verification URLs for the winning item. Do not rank or drop usable URLs.",
     )
+    tags: list[str] = Field(
+        default_factory=list,
+        description="Additional topic tags for the winning item. Do not repeat profile note tags.",
+    )
 
 
 class ForwardActionSchema(BaseModel):
@@ -31,6 +35,10 @@ class Step2ActionsSchema(BaseModel):
 class Step2Schema(BaseModel):
     post: str = Field(description="Drafted post text with reaction and tone cues")
     source: list[str] = Field(description="RawItem IDs used for this post")
+    tags: list[str] = Field(
+        default_factory=list,
+        description="Hashtags that must appear on the post, including profile note tags and Step 1 tags.",
+    )
     actions: Step2ActionsSchema = Field(default_factory=Step2ActionsSchema)
 
 
@@ -42,6 +50,10 @@ class FinalActionSchema(BaseModel):
 class Step3Schema(BaseModel):
     completed_text: str = Field(description="Final platform-ready post")
     source: list[str] = Field(description="RawItem IDs used for this post")
+    tags: list[str] = Field(
+        default_factory=list,
+        description="Hashtags that must remain on the final post.",
+    )
     final_action: FinalActionSchema
 
 

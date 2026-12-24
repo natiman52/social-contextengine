@@ -19,7 +19,7 @@ class SourceTypeNote(models.Model):
 
 
 class PublisherFormNote(models.Model):
-    """Reaction, tone, and format notes for a publisher plugin."""
+    """Reaction, tone, tags, and format notes for a publisher plugin."""
 
     plugin_type = models.CharField(max_length=64, unique=True)
     note = models.TextField(
@@ -32,6 +32,10 @@ class PublisherFormNote(models.Model):
     tone = models.TextField(
         blank=True,
         help_text="Tone guidance for this publisher.",
+    )
+    tags = models.TextField(
+        blank=True,
+        help_text="Comma-separated tags that every post should include, such as ethiopia, news.",
     )
     is_active = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)

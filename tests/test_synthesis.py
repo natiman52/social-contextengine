@@ -12,7 +12,9 @@ from apps.studio.synthesis import (
     choose_reaction,
     drop_chatter,
     parse_reactions,
+    parse_tags,
     run_step1,
+    run_step2,
     sanitize_step2,
 )
 
@@ -69,11 +71,21 @@ class SynthesisPipelineTests(TestCase):
         )
         PublisherFormNote.objects.update_or_create(
             plugin_type="telegram",
-            defaults={"note": "HTML allowed", "reaction": "Keep the source reaction.", "tone": "Direct."},
+            defaults={
+                "note": "HTML allowed",
+                "reaction": "Keep the source reaction.",
+                "tone": "Direct.",
+                "tags": "ethiopia, news",
+            },
         )
         PublisherFormNote.objects.update_or_create(
             plugin_type="x",
-            defaults={"note": "Plain text", "reaction": "Keep the source reaction.", "tone": "Compact."},
+            defaults={
+                "note": "Plain text",
+                "reaction": "Keep the source reaction.",
+                "tone": "Compact.",
+                "tags": "ethiopia",
+            },
         )
 
     def test_pipeline_runs_two_shared_steps_then_one_step_per_publisher(self):
@@ -86,6 +98,8 @@ class SynthesisPipelineTests(TestCase):
                 self.assertIn("Eliminate chatter first", prompt)
                 self.assertIn("+40 to +50", prompt)
                 self.assertIn("external_sources", prompt)
+                self.assertIn("PROFILE NOTE TAGS: #ethiopia #news", prompt)
+                self.assertIn("Generate additional tags", prompt)
                 self.assertNotIn(f"RAW ITEM ID: {self.first.pk}", prompt)
                 self.assertIn(f"RAW ITEM ID: {self.second.pk}", prompt)
                 return {
@@ -95,10 +109,12 @@ class SynthesisPipelineTests(TestCase):
                         "https://www.bbc.com/news/acme-launch",
                         "https://cdn.example.com/acme.png",
                     ],
+                    "tags": ["Acme", "ethiopia"],
                 }
             if schema.__name__ == "Step2Schema":
                 self.assertIn("STEP 2", prompt)
                 self.assertIn("https://www.bbc.com/news/acme-launch", prompt)
+                self.assertIn("REQUIRED TAGS: #ethiopia #news #Acme", prompt)
                 self.assertNotIn(str(self.first.pk), prompt.split("SELECTED SOURCE ITEMS:")[-1])
                 return {
                     "post": "Acme shipped version 2.",
@@ -117,6 +133,7 @@ class SynthesisPipelineTests(TestCase):
             if schema.__name__ == "Step3Schema":
                 self.assertIn("STEP 3", prompt)
                 publisher = "telegram" if "telegram" in prompt else "x"
+                self.assertIn("REQUIRED TAGS:", prompt)
                 return {
                     "completed_text": f"{publisher}: Acme shipped version 2.",
                     "source": [str(self.second.pk)],
@@ -137,6 +154,10 @@ class SynthesisPipelineTests(TestCase):
         self.assertEqual(variants[0].asset_kind, "image")
         self.assertEqual(variants[0].asset_url, "https://cdn.example.com/acme.png")
         self.assertTrue(variants[0].body.startswith("telegram:") or variants[0].body.startswith("x:"))
+        for variant in variants:
+            self.assertIn("#ethiopia", variant.body)
+            self.assertIn("#news", variant.body)
+            self.assertIn("#Acme", variant.body)
 
     def test_invented_media_urls_are_dropped(self):
         cleaned = sanitize_step2(
@@ -181,6 +202,10 @@ class SynthesisPipelineTests(TestCase):
     def test_step1_schema_defaults_external_sources(self):
         parsed = Step1Schema.model_validate({"best": "Acme shipped version 2.", "sources": ["2"]})
         self.assertEqual(parsed.external_sources, [])
+        self.assertEqual(parsed.tags, [])
+
+    def test_profile_and_generated_tags_are_parsed(self):
+        self.assertEqual(parse_tags("#Ethiopia, news ai"), ["Ethiopia", "news", "ai"])
 
     def test_chatter_is_dropped_before_step1_scoring(self):
         kept = drop_chatter([self.first, self.second])
@@ -208,6 +233,49 @@ class SynthesisPipelineTests(TestCase):
                 "https://www.bbc.com/news/acme-launch",
             ],
         )
+        self.assertEqual(step1["tags"], [])
+
+    def test_step1_keeps_generated_tags_that_are_not_in_profile_notes(self):
+        def fake_complete(prompt, schema):
+            return {
+                "best": "Acme shipped version 2.",
+                "sources": [str(self.second.pk)],
+                "external_sources": [],
+                "tags": ["#Acme", "ethiopia", "Launch"],
+            }
+
+        step1, prompt = run_step1([self.second], fake_complete)
+        self.assertIn("PROFILE NOTE TAGS: #ethiopia #news", prompt)
+        self.assertEqual(step1["tags"], ["Acme", "Launch"])
+
+    def test_step2_adds_profile_and_step1_tags_to_the_post(self):
+        def fake_complete(prompt, schema):
+            self.assertIn("REQUIRED TAGS: #ethiopia #news #Acme", prompt)
+            return {
+                "post": "Acme shipped version 2.",
+                "source": [str(self.second.pk)],
+                "actions": {
+                    "forward_or_repost": {"eligible": False, "platform_origin": "other", "ref": None},
+                    "image": {"eligible": False, "url": None},
+                    "video": {"eligible": False, "url": None},
+                    "link": {"eligible": False, "url": None},
+                },
+            }
+
+        step2, _prompt = run_step2(
+            {
+                "best": "Acme shipped version 2.",
+                "sources": [str(self.second.pk)],
+                "external_sources": [],
+                "tags": ["Acme"],
+            },
+            [self.second],
+            fake_complete,
+        )
+        self.assertEqual(step2["tags"], ["ethiopia", "news", "Acme"])
+        self.assertIn("#ethiopia", step2["post"])
+        self.assertIn("#news", step2["post"])
+        self.assertIn("#Acme", step2["post"])
 
     def test_step2_can_use_step1_external_source_urls(self):
         cleaned = sanitize_step2(

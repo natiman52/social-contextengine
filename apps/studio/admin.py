@@ -112,9 +112,9 @@ class SourceTypeNoteAdmin(ModelAdmin):
 @admin.register(PublisherFormNote)
 class PublisherFormNoteAdmin(ModelAdmin):
     form = PublisherFormNoteForm
-    list_display = ("plugin_type", "reaction", "tone", "is_active", "updated_at")
+    list_display = ("plugin_type", "reaction", "tone", "tags", "is_active", "updated_at")
     list_filter = ("is_active",)
-    search_fields = ("plugin_type", "note", "reaction", "tone")
+    search_fields = ("plugin_type", "note", "reaction", "tone", "tags")
 
 
 @admin.register(AIProviderConfig)

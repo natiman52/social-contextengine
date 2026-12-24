@@ -267,7 +267,7 @@ A scheduled poll clusters recent items, then queues synthesis. A forced pull fro
 
 **`AIProviderConfig`** stores a provider plugin, encrypted config, priority, and active flag.
 
-**`SourceTypeNote`** and **`PublisherFormNote`** hold prompt guidance. Publisher notes have `reaction`, `tone`, and format `note` fields. Step 2 uses reaction and tone lists. Step 3 uses the matching publisher's reaction, tone, and format note.
+**`SourceTypeNote`** and **`PublisherFormNote`** hold prompt guidance. Publisher notes have `reaction`, `tone`, `tags`, and format `note` fields. Step 1 generates extra topic tags beyond the profile note tags. Step 2 puts the merged tags on the base post. Step 3 uses the matching publisher's reaction, tone, and format note, and keeps those tags on the final post.
 
 **`DraftBundle`** is one synthesis run. It has no publish status. It points at the selected item, the candidate items, the story group, and a prompt snapshot.
 
@@ -303,12 +303,12 @@ Synthesis makes `2 + N` AI calls, where `N` is the number of active publisher ac
 1. Step 1 eliminates chatter first, scores the remaining candidates, applies a +40 to +50 external-source verification boost for authoritative confirmation such as BBC, major outlets, or high-profile YouTube videos, then returns:
 
    ```json
-   {"best": "string", "sources": ["raw_item_id_1"], "external_sources": ["https://example.com/source"]}
+   {"best": "string", "sources": ["raw_item_id_1"], "external_sources": ["https://example.com/source"], "tags": ["topic"]}
    ```
 
-   `external_sources` contains every usable verification URL for the winning item. Step 1 does not rank or drop those URLs. The field defaults to `[]` when none are found.
+   `external_sources` contains every usable verification URL for the winning item. Step 1 does not rank or drop those URLs. The field defaults to `[]` when none are found. `tags` holds extra topic tags for the winning item and does not repeat tags already stored on profile notes.
 
-2. Step 2 drafts the base post and lists every candidate action: `forward_or_repost`, `image`, `video`, and `link`. URLs and refs that are not present on the selected items or in `external_sources` are stripped.
+2. Step 2 drafts the base post, adds the profile note tags plus the Step 1 tags, and lists every candidate action: `forward_or_repost`, `image`, `video`, and `link`. URLs and refs that are not present on the selected items or in `external_sources` are stripped.
 
 3. Step 3 runs once per publisher account. It writes the platform-ready text and picks one `final_action`: forward/repost, video, image, link, or none. Action priority is forward/repost when the publisher matches the origin, then video, then image, then link, then none. LinkedIn supports image, link, and none. Telegram and X support all five actions.
 
@@ -357,7 +357,7 @@ Synthesis makes `2 + N` AI calls, where `N` is the number of active publisher ac
 2. Step 2 drafts the base post with reaction and tone cues from Publisher notes, and lists every candidate action.
 3. Step 3 runs once per publisher account. It writes the platform-ready text and picks one `final_action`: forward/repost, video, image, link, or none.
 
-Publisher notes in Admin now have `reaction` and `tone` fields. Step 2 uses those lists. Step 3 uses the matching publisher's reaction, tone, and format note.
+Publisher notes in Admin have `reaction`, `tone`, and `tags` fields. Step 1 generates extra tags beyond the profile note tags. Step 2 uses those tags so every post includes them. Step 3 uses the matching publisher's reaction, tone, and format note.
 
 Trigger a poll:
 

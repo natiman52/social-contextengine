@@ -41,6 +41,101 @@ def parse_reactions(raw: str) -> list[str]:
     return [part.strip() for part in (raw or "").split(",") if part.strip()]
 
 
+TAG_SPLIT_RE = re.compile(r"[\s,]+")
+TAG_CLEAN_RE = re.compile(r"[^A-Za-z0-9_]+")
+
+
+def parse_tags(raw) -> list[str]:
+    if raw is None:
+        parts = []
+    elif isinstance(raw, (list, tuple)):
+        parts = []
+        for item in raw:
+            parts.extend(TAG_SPLIT_RE.split(str(item or "").strip()))
+    else:
+        parts = TAG_SPLIT_RE.split(str(raw or "").strip())
+    tags: list[str] = []
+    seen: set[str] = set()
+    for part in parts:
+        value = TAG_CLEAN_RE.sub("", (part or "").strip().lstrip("#"))
+        if not value:
+            continue
+        key = value.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        tags.append(value)
+    return tags
+
+
+def format_hashtags(tags: list[str]) -> str:
+    return " ".join(f"#{tag}" for tag in parse_tags(tags))
+
+
+def merge_tags(*groups) -> list[str]:
+    merged: list[str] = []
+    for group in groups:
+        merged.extend(parse_tags(group))
+    return parse_tags(merged)
+
+
+def collect_profile_tags() -> list[str]:
+    values = PublisherFormNote.objects.filter(is_active=True).values_list("tags", flat=True)
+    return merge_tags(*values)
+
+
+def choose_reaction(raw: str, post_text: str = "") -> str:
+    options = parse_reactions(raw)
+    if not options:
+        return (raw or "").strip() or "Keep the source reaction."
+    best = options[0]
+    best_score = _hint_score(best, post_text)
+    for option in options[1:]:
+        score = _hint_score(option, post_text)
+        if score > best_score:
+            best = option
+            best_score = score
+    return best
+
+
+def post_has_tag(text: str, tag: str) -> bool:
+    needle = f"#{tag}".lower()
+    return needle in (text or "").lower()
+
+
+def ensure_post_tags(post: str, tags: list[str]) -> str:
+    text = (post or "").rstrip()
+    wanted = parse_tags(tags)
+    missing = [tag for tag in wanted if not post_has_tag(text, tag)]
+    if not missing:
+        return text
+    suffix = format_hashtags(missing)
+    if not text:
+        return suffix
+    return f"{text}\n\n{suffix}"
+
+
+def fit_text_with_tags(text: str, tags: list[str], char_limit: int | None = None) -> str:
+    wanted = parse_tags(tags)
+    tagged = ensure_post_tags(text, wanted)
+    if not char_limit or len(tagged) <= char_limit:
+        return tagged
+    suffix = format_hashtags(wanted)
+    if not suffix:
+        return tagged[:char_limit]
+    if len(suffix) >= char_limit:
+        return suffix[:char_limit]
+    body = (text or "").rstrip()
+    for tag in wanted:
+        body = re.sub(rf"(?i)(?:^|\s)#{re.escape(tag)}\b", " ", body)
+    body = re.sub(r"[ \t]+\n", "\n", body)
+    body = re.sub(r"\n{3,}", "\n\n", body).strip()
+    budget = char_limit - len(suffix) - 2
+    if budget < 1:
+        return suffix
+    return f"{body[:budget].rstrip()}\n\n{suffix}"
+
+
 def _hint_score(reaction: str, post_text: str) -> int:
     reaction_l = reaction.lower()
     post_l = post_text.lower()
@@ -254,6 +349,7 @@ def sanitize_step2(
     items: list[RawContentItem],
     allowed_ids: list[str],
     extra_urls: list[str] | None = None,
+    extra_tags: list[str] | None = None,
 ) -> dict:
     facts = collect_source_facts(items)
     for value in extra_urls or []:
@@ -279,9 +375,11 @@ def sanitize_step2(
     image_url = _allowed_url(image.get("url"), facts["urls"])
     video_url = _allowed_url(video.get("url"), facts["urls"])
     link_url = _allowed_url(link.get("url"), facts["urls"])
+    tags = merge_tags(extra_tags or [], data.get("tags") or [])
     return {
-        "post": (data.get("post") or "").strip(),
+        "post": ensure_post_tags((data.get("post") or "").strip(), tags),
         "source": source_ids,
+        "tags": tags,
         "actions": {
             "forward_or_repost": {
                 "eligible": forward_ok,
@@ -330,6 +428,7 @@ def choose_final_action(step2: dict, plugin_type: str, model_action: dict | None
 
 
 def build_step1_prompt(items: list[RawContentItem]) -> str:
+    profile_tags = collect_profile_tags()
     lines = [
         "STEP 1",
         "I am a software engineer which lives in Ethiopia and I need you to help me select the best item or topic for a post. I am using the following criteria to select the best item or topic.",
@@ -350,8 +449,13 @@ def build_step1_prompt(items: list[RawContentItem]) -> str:
         "- Return every relevant, usable verification URL for the winning item in external_sources.",
         "- Do not filter, rank, or pick a single best URL inside external_sources. Step 2 will inspect the full list.",
         "- If no external URLs are found, return external_sources as [].",
+        "5. Generate additional tags for the winning item.",
+        "- Profile notes already contain these tags. Do not repeat them in tags.",
+        f"- PROFILE NOTE TAGS: {format_hashtags(profile_tags) or '(none)'}",
+        "- Return extra topic tags that fit the winning item, such as a named project, place, or subject.",
+        "- If no extra tags fit, return tags as [].",
         STEP_JSON_RULE,
-        'Output schema: {"best": "string", "sources": ["raw_item_id_1"], "external_sources": ["https://example.com/source"]}',
+        'Output schema: {"best": "string", "sources": ["raw_item_id_1"], "external_sources": ["https://example.com/source"], "tags": ["topic"]}',
         "CANDIDATES:",
     ]
     for item in items:
@@ -360,6 +464,7 @@ def build_step1_prompt(items: list[RawContentItem]) -> str:
 
 
 def build_step2_prompt(step1: dict, items: list[RawContentItem]) -> str:
+    tags = merge_tags(collect_profile_tags(), step1.get("tags") or [])
     lines = [
         "STEP 2",
         "Using Step 1 output, draft the base post text for each publisher.",
@@ -368,12 +473,16 @@ def build_step2_prompt(step1: dict, items: list[RawContentItem]) -> str:
         "Inspect every URL in Step 1 external_sources and choose the best media or assets from that full list. Do not ignore unused verification URLs.",
         "The accounts did not make these products or live these events unless that exact item says so.",
         "Do not write as the creator.",
+        "Every post must include tags. Use the profile note tags plus the extra tags from Step 1.",
+        f"REQUIRED TAGS: {format_hashtags(tags) or '(none)'}",
+        "Put those hashtags on the post. Return the same tags in the tags array.",
         STEP_JSON_RULE,
         "Output schema:",
         json.dumps(
             {
                 "post": "string",
                 "source": ["raw_item_id_1"],
+                "tags": ["ethiopia", "topic"],
                 "actions": {
                     "forward_or_repost": {
                         "eligible": False,
@@ -420,8 +529,10 @@ def build_step3_prompt(step2: dict, account) -> str:
         f"FORMAT NOTE: {notes['note']}",
         f"REACTION: {notes['reaction']}",
         f"TONE: {notes['tone']}",
+        "Keep every required hashtag on the final post.",
+        f"REQUIRED TAGS: {format_hashtags(step2.get('tags') or []) or '(none)'}",
         STEP_JSON_RULE,
-        'Output schema: {"completed_text": "string", "source": ["raw_item_id_1"], "final_action": {"type": "forward_or_repost | video | image | link | none", "value": "string | null"}}',
+        'Output schema: {"completed_text": "string", "source": ["raw_item_id_1"], "tags": ["ethiopia"], "final_action": {"type": "forward_or_repost | video | image | link | none", "value": "string | null"}}',
         "STEP 2 OUTPUT:",
         json.dumps(step2),
     ]
@@ -445,7 +556,14 @@ def run_step1(items: list[RawContentItem], complete) -> tuple[dict, str]:
         candidates,
         sources,
     )
-    return {"best": best, "sources": sources, "external_sources": external_sources}, prompt
+    profile_tags = {tag.lower() for tag in collect_profile_tags()}
+    tags = [tag for tag in parse_tags(data.get("tags")) if tag.lower() not in profile_tags]
+    return {
+        "best": best,
+        "sources": sources,
+        "external_sources": external_sources,
+        "tags": tags,
+    }, prompt
 
 
 def run_step2(step1: dict, items: list[RawContentItem], complete) -> tuple[dict, str]:
@@ -454,28 +572,33 @@ def run_step2(step1: dict, items: list[RawContentItem], complete) -> tuple[dict,
         selected = items[:1]
     prompt = build_step2_prompt(step1, items)
     data = complete(prompt, Step2Schema)
+    required_tags = merge_tags(collect_profile_tags(), step1.get("tags") or [])
     cleaned = sanitize_step2(
         data,
         selected,
         [item_id(item) for item in selected],
         extra_urls=step1.get("external_sources") or [],
+        extra_tags=required_tags,
     )
     if not cleaned["post"]:
         cleaned["post"] = step1.get("best") or (selected[0].body if selected else "")
+    cleaned["tags"] = merge_tags(required_tags, cleaned.get("tags") or [])
+    cleaned["post"] = ensure_post_tags(cleaned["post"], cleaned["tags"])
     return cleaned, prompt
 
 
 def run_step3(step2: dict, account, complete) -> tuple[dict, str]:
     prompt = build_step3_prompt(step2, account)
     data = complete(prompt, Step3Schema)
+    tags = merge_tags(step2.get("tags") or [], data.get("tags") or [])
     text = (data.get("completed_text") or step2.get("post") or "").strip()
-    if account.char_limit and len(text) > account.char_limit:
-        text = text[: account.char_limit]
+    text = fit_text_with_tags(text, tags, account.char_limit)
     source_ids = [str(value) for value in (data.get("source") or step2.get("source") or [])]
     action = choose_final_action(step2, account.plugin_type, data.get("final_action") or {})
     return {
         "completed_text": text,
         "source": source_ids or list(step2.get("source") or []),
+        "tags": tags,
         "final_action": action,
     }, prompt
 
