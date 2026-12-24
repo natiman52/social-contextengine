@@ -6,7 +6,7 @@ from django.test import TestCase
 
 from apps.publishing.models import PublisherAccount, XOAuthAttempt
 from apps.publishing.x_oauth_flow import finish_x_oauth, start_x_oauth
-from plugins.publishers.x_oauth import generate_pkce_pair
+from plugins.publishers.x_oauth import generate_pkce_pair, refresh_access_token
 
 
 class XOAuthTests(TestCase):
@@ -25,7 +25,7 @@ class XOAuthTests(TestCase):
             char_limit=280,
             credentials={"client_id": "cid", "client_secret": "secret"},
         )
-        url = start_x_oauth(account, redirect_uri="http://localhost:8005/oauth/x/callback/")
+        url = start_x_oauth(account, redirect_uri="http://content.natiman.dev/oauth/x/callback/")
         self.assertIn("code_challenge_method=S256", url)
         self.assertIn("client_id=cid", url)
         attempt = XOAuthAttempt.objects.get(account=account)
@@ -44,3 +44,23 @@ class XOAuthTests(TestCase):
         self.assertEqual(account.credentials["refresh_token"], "refresh")
         attempt.refresh_from_db()
         self.assertIsNotNone(attempt.completed_at)
+
+    def test_refresh_rejection_asks_to_reconnect(self):
+        class FakeResponse:
+            status_code = 400
+
+            def json(self):
+                return {
+                    "error": "invalid_request",
+                    "error_description": "Value passed for the token was invalid.",
+                }
+
+        with patch("httpx.post", return_value=FakeResponse()):
+            with self.assertRaises(ValueError) as caught:
+                refresh_access_token(
+                    refresh_token="bad",
+                    client_id="cid",
+                    client_secret="secret",
+                )
+        self.assertIn("Reconnect the X account", str(caught.exception))
+        self.assertIn("Value passed for the token was invalid.", str(caught.exception))

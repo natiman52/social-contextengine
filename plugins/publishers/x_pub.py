@@ -13,8 +13,10 @@ class XPublisher(PublisherPlugin):
     def prepare(self, account) -> dict:
         stored = dict(account.credentials or {})
         resolved = resolve_secrets(stored)
-        if not expires_soon(resolved.get("expires_at")) or not resolved.get("refresh_token"):
+        if not expires_soon(resolved.get("expires_at")):
             return resolved
+        if not resolved.get("refresh_token"):
+            raise ValueError("X access token expired. Reconnect the X account.")
         refreshed = refresh_access_token(
             refresh_token=resolved.get("refresh_token") or "",
             client_id=resolved.get("client_id") or "",

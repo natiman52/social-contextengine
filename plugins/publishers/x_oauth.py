@@ -90,18 +90,33 @@ def refresh_access_token(*, refresh_token: str, client_id: str, client_secret: s
         "refresh_token": refresh_token,
         "client_id": client_id,
     }
-    response = httpx.post(
-        TOKEN_URL,
-        data=data,
-        headers=_token_headers(client_id, client_secret),
-        timeout=30,
-    )
+    try:
+        response = httpx.post(
+            TOKEN_URL,
+            data=data,
+            headers=_token_headers(client_id, client_secret),
+            timeout=30,
+        )
+    except httpx.HTTPError:
+        from apps.core.interfaces import TransientPublishError
+
+        raise TransientPublishError("X token refresh failed") from None
     if response.status_code in {429, 500, 502, 503, 504}:
         from apps.core.interfaces import TransientPublishError
 
         raise TransientPublishError("X token refresh is unavailable")
     if response.status_code >= 400:
-        raise ValueError("X token refresh was rejected")
+        detail = ""
+        try:
+            payload = response.json()
+            if isinstance(payload, dict):
+                detail = str(payload.get("error_description") or payload.get("error") or "").strip()
+        except Exception:
+            detail = ""
+        message = "X token refresh was rejected. Reconnect the X account."
+        if detail:
+            message = f"{message} {detail}"
+        raise ValueError(message)
     payload = _normalize_token_payload(response.json())
     if not payload.get("refresh_token"):
         payload["refresh_token"] = refresh_token

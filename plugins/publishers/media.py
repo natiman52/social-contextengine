@@ -73,7 +73,10 @@ def download_media(url: str) -> tuple[bytes, str, str]:
         content_type = mimetypes.guess_type(local_path.name)[0] or "application/octet-stream"
         return content, content_type, local_path.name
     with httpx.stream("GET", url, follow_redirects=True, timeout=30) as response:
-        response.raise_for_status()
+        if response.status_code >= 400:
+            if response.status_code in {429, 500, 502, 503, 504}:
+                response.raise_for_status()
+            raise ValueError(f"Could not download media ({response.status_code})")
         content_type = (response.headers.get("content-type") or "application/octet-stream").split(";")[0]
         chunks = []
         size = 0

@@ -55,8 +55,8 @@ def dispatch_publish(variant_id: int, account_id: int) -> str:
         config = plugin.prepare(account)
         plugin.validate(config, body, char_limit)
         result = plugin.publish(config, body, media=media)
-    except TransientPublishError:
-        _mark_failed(log, variant, "temporary publish error")
+    except TransientPublishError as exc:
+        _mark_failed(log, variant, str(exc) or "temporary publish error")
         raise
     except Exception as exc:
         logger.exception("publish failed for variant %s", variant_id)
