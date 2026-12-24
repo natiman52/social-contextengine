@@ -135,6 +135,15 @@ def _normalize_token_payload(payload: dict) -> dict:
     }
 
 
+def parse_scopes(raw: str) -> set[str]:
+    return {part.strip() for part in (raw or "").replace(",", " ").split() if part.strip()}
+
+
+def has_media_permission(scope: str) -> bool:
+    granted = parse_scopes(scope)
+    return "media" in granted or "media.write" in granted
+
+
 def parse_expiry(value):
     if not value:
         return None

@@ -10,6 +10,7 @@ from plugins.publishers.x_oauth import (
     exchange_code,
     generate_pkce_pair,
     generate_state,
+    has_media_permission,
 )
 
 
@@ -74,8 +75,14 @@ def finish_x_oauth(*, state: str, code: str) -> PublisherAccount:
     if tokens.get("refresh_token"):
         stored["refresh_token"] = tokens["refresh_token"]
     stored["expires_at"] = tokens["expires_at"]
-    if tokens.get("scope"):
-        stored["scope"] = tokens["scope"]
+    granted_scope = tokens.get("scope") or ""
+    if granted_scope:
+        stored["scope"] = granted_scope
+        if not has_media_permission(granted_scope):
+            raise ValueError(
+                "X did not grant media upload permission. Enable media in the X app's "
+                "User authentication settings, then connect again."
+            )
     stored["redirect_uri"] = attempt.redirect_uri
     account.credentials = stored
     account.save(update_fields=["credentials", "updated_at"])

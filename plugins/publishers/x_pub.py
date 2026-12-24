@@ -280,30 +280,60 @@ def _media_id(payload: dict) -> str:
     return str(media_id)
 
 
+def _response_payload(response) -> dict:
+    try:
+        payload = response.json()
+    except Exception:
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def missing_media_scope(payload: dict) -> bool:
+    missing = payload.get("missing_scopes")
+    values = list(missing) if isinstance(missing, list) else []
+    errors = payload.get("errors")
+    if isinstance(errors, list):
+        for item in errors:
+            if isinstance(item, dict) and isinstance(item.get("missing_scopes"), list):
+                values.extend(item.get("missing_scopes"))
+    names = {str(item).strip() for item in values}
+    return bool(names & {"media", "media.write"})
+
+
 def _media_error(response) -> str:
+    payload = _response_payload(response)
     message = _safe_error(response)
-    lowered = message.lower()
-    if response.status_code in {401, 403} or "scope" in lowered or "media" in lowered and "permission" in lowered:
+    if missing_media_scope(payload):
         return f"{message} Reconnect the X account so it can grant media access."
     return message
 
 
 def _safe_error(response) -> str:
-    try:
-        payload = response.json()
-    except Exception:
-        return "X rejected the post"
-    if isinstance(payload, dict):
-        missing = payload.get("missing_scopes")
-        if isinstance(missing, list) and missing:
-            return "X token is missing scopes: " + ", ".join(str(item) for item in missing)
-        detail = payload.get("detail") or payload.get("title") or payload.get("error_description")
-        if detail:
-            return str(detail)[:500]
-        errors = payload.get("errors")
-        if isinstance(errors, list) and errors:
-            first = errors[0] if isinstance(errors[0], dict) else {}
-            message = first.get("message") or first.get("detail") or first.get("title")
-            if message:
-                return str(message)[:500]
-    return "X rejected the post"
+    payload = _response_payload(response)
+    if not payload:
+        status = getattr(response, "status_code", "")
+        return f"X rejected the request ({status})" if status else "X rejected the post"
+    parts: list[str] = []
+    missing = payload.get("missing_scopes")
+    if isinstance(missing, list) and missing:
+        parts.append("missing scopes: " + ", ".join(str(item) for item in missing))
+    for key in ("detail", "title", "error_description", "type"):
+        value = str(payload.get(key) or "").strip()
+        if value and value not in parts:
+            parts.append(value)
+    errors = payload.get("errors")
+    if isinstance(errors, list) and errors:
+        first = errors[0] if isinstance(errors[0], dict) else {}
+        for key in ("message", "detail", "title", "type"):
+            value = str(first.get(key) or "").strip()
+            if value and value not in parts:
+                parts.append(value)
+        nested_missing = first.get("missing_scopes")
+        if isinstance(nested_missing, list) and nested_missing:
+            label = "missing scopes: " + ", ".join(str(item) for item in nested_missing)
+            if label not in parts:
+                parts.append(label)
+    if parts:
+        return " | ".join(parts)[:500]
+    status = getattr(response, "status_code", "")
+    return f"X rejected the request ({status})" if status else "X rejected the post"
