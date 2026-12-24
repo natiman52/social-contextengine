@@ -28,7 +28,12 @@ def start_x_oauth(account: PublisherAccount, redirect_uri: str | None = None) ->
     client_id = resolved.get("client_id") or ""
     if not client_id:
         raise ValueError("X account is missing client_id")
-    redirect_uri = (redirect_uri or resolved.get("redirect_uri") or default_redirect_uri()).strip()
+    redirect_uri = (
+        redirect_uri
+        or getattr(settings, "X_OAUTH_REDIRECT_URI", "")
+        or resolved.get("redirect_uri")
+        or default_redirect_uri()
+    ).strip()
     verifier, challenge = generate_pkce_pair()
     state = generate_state()
     XOAuthAttempt.objects.create(

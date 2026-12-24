@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 
 AUTHORIZE_URL = "https://twitter.com/i/oauth2/authorize"
 TOKEN_URL = "https://api.x.com/2/oauth2/token"
-DEFAULT_SCOPES = "tweet.read tweet.write users.read offline.access media.write media"
+DEFAULT_SCOPES = "tweet.read tweet.write users.read offline.access media"
 
 
 def generate_pkce_pair() -> tuple[str, str]:

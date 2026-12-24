@@ -29,7 +29,7 @@ class XOAuthTests(TestCase):
         url = start_x_oauth(account, redirect_uri="http://content.natiman.dev/oauth/x/callback/")
         self.assertIn("code_challenge_method=S256", url)
         self.assertIn("client_id=cid", url)
-        self.assertIn("media.write", url)
+        self.assertNotIn("media.write", url)
         self.assertRegex(url, r"(?:^|[+%20])media(?:&|$)")
         attempt = XOAuthAttempt.objects.get(account=account)
         with patch(
