@@ -24,7 +24,7 @@ from apps.dashboard.api.serializers import (
 from apps.ingestion.models import SourceConfig
 from apps.publishing.models import PublishLog, PublisherAccount
 from apps.publishing.telegram_login_flow import confirm_telegram_login, start_telegram_login
-from apps.publishing.x_oauth_flow import start_x_oauth
+from apps.publishing.x_oauth_flow import default_redirect_uri, start_x_oauth
 from apps.studio.models import AIProviderConfig, DraftBundle, DraftVariant
 from apps.studio.tasks import synthesize_pending
 
@@ -124,7 +124,7 @@ class ConnectXAccountView(APIView):
         if account is None:
             return Response({"detail": "Account not found."}, status=status.HTTP_404_NOT_FOUND)
         try:
-            authorize_url = start_x_oauth(account, redirect_uri=redirect_uri_for_request(request))
+            authorize_url = start_x_oauth(account, redirect_uri=default_redirect_uri())
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"authorize_url": authorize_url})
