@@ -200,7 +200,7 @@ UNFOLD = {
 
 X_OAUTH_REDIRECT_URI = os.environ.get(
     "X_OAUTH_REDIRECT_URI",
-    "http://localhost:8005/oauth/x/callback/",
+    "https://content.natiman.dev/oauth/x/callback/",
 )
 
 SIGNAL_MIN_VIEWS = int(os.environ.get("SIGNAL_MIN_VIEWS", "0"))
