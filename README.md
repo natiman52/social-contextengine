@@ -667,9 +667,9 @@ X no longer uses the old API key / API secret / access token / access token secr
    If you deploy elsewhere, use that host and set `X_OAUTH_REDIRECT_URI` to the same value.
 5. Enable App permissions that can read and write posts. The login request asks for:
 
-   `tweet.read tweet.write users.read offline.access media.write`
+   `tweet.read tweet.write users.read offline.access media.write media`
 
-   `offline.access` is required so the publisher can refresh the token. `media.write` is required to attach an image found for the post.
+   `offline.access` is required so the publisher can refresh the token. `media` is required to attach an image or video. `media.write` remains in the request as the older alias. After this scope change, reconnect the X account.
 6. Copy the OAuth 2.0 **Client ID**. Copy the **Client Secret** if the App has one.
 7. Put them in `.env`:
 

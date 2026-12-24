@@ -6,6 +6,10 @@ from plugins.publishers.x_oauth import expires_soon, refresh_access_token
 
 TWEETS_URL = "https://api.x.com/2/tweets"
 MEDIA_UPLOAD_URL = "https://api.x.com/2/media/upload"
+IMAGE_MAX_BYTES = 5 * 1024 * 1024
+GIF_SIMPLE_MAX_BYTES = 5 * 1024 * 1024
+GIF_MAX_BYTES = 15 * 1024 * 1024
+VIDEO_MAX_BYTES = 512 * 1024 * 1024
 
 
 @register_plugin("publisher", "x")
@@ -108,12 +112,39 @@ class XPublisher(PublisherPlugin):
         return PublishResult(success=True, external_post_id=tweet_id)
 
     def _upload_media(self, token: str, url: str, *, video: bool) -> str:
+        content, content_type, filename = download_media(url)
+        content_type, filename = normalize_media(content, content_type, filename)
+        if video or content_type.startswith("video/"):
+            if len(content) > VIDEO_MAX_BYTES:
+                raise ValueError("X video is larger than 512 MB")
+            return self._upload_chunked(token, content, content_type or "video/mp4", "tweet_video")
+        if "gif" in content_type:
+            if len(content) > GIF_MAX_BYTES:
+                raise ValueError("X GIF is larger than 15 MB")
+            if len(content) > GIF_SIMPLE_MAX_BYTES:
+                return self._upload_chunked(token, content, content_type, "tweet_gif")
+            category = "tweet_gif"
+        else:
+            if not content_type.startswith("image/"):
+                raise ValueError("X image upload needs a JPEG, PNG, GIF, or WEBP file")
+            if len(content) > IMAGE_MAX_BYTES:
+                raise ValueError("X images must be 5 MB or smaller")
+            category = "tweet_image"
+        try:
+            return self._upload_simple(token, content, content_type, filename, category)
+        except ValueError:
+            return self._upload_chunked(token, content, content_type, category)
+
+    def _upload_simple(
+        self,
+        token: str,
+        content: bytes,
+        content_type: str,
+        filename: str,
+        category: str,
+    ) -> str:
         import httpx
 
-        content, content_type, filename = download_media(url)
-        if video or content_type.startswith("video/"):
-            return self._upload_video(token, content, content_type)
-        category = "tweet_gif" if "gif" in content_type else "tweet_image"
         try:
             response = httpx.post(
                 MEDIA_UPLOAD_URL,
@@ -127,10 +158,10 @@ class XPublisher(PublisherPlugin):
         if response.status_code in {429, 500, 502, 503, 504}:
             raise TransientPublishError("X media upload is unavailable")
         if response.status_code >= 400:
-            raise ValueError(_safe_error(response) or "X rejected the image")
+            raise ValueError(_media_error(response) or "X rejected the image")
         return _media_id(response.json() or {})
 
-    def _upload_video(self, token: str, content: bytes, content_type: str) -> str:
+    def _upload_chunked(self, token: str, content: bytes, content_type: str, category: str) -> str:
         import httpx
         import time
 
@@ -140,36 +171,48 @@ class XPublisher(PublisherPlugin):
                 "https://api.x.com/2/media/upload/initialize",
                 headers={**headers, "Content-Type": "application/json"},
                 json={
-                    "media_type": content_type or "video/mp4",
+                    "media_type": content_type or "application/octet-stream",
                     "total_bytes": len(content),
-                    "media_category": "tweet_video",
+                    "media_category": category,
                 },
                 timeout=30,
             )
         except httpx.HTTPError:
             raise TransientPublishError("X media upload failed") from None
+        if init.status_code in {429, 500, 502, 503, 504}:
+            raise TransientPublishError("X media upload is unavailable")
         if init.status_code >= 400:
-            raise ValueError(_safe_error(init) or "X rejected the video")
+            raise ValueError(_media_error(init) or "X rejected the media")
         media_id = _media_id(init.json() or {})
         chunk_size = 4 * 1024 * 1024
         for index, start in enumerate(range(0, len(content), chunk_size)):
             chunk = content[start : start + chunk_size]
-            append = httpx.post(
-                f"https://api.x.com/2/media/upload/{media_id}/append",
-                headers=headers,
-                data={"segment_index": str(index)},
-                files={"media": ("chunk", chunk, "application/octet-stream")},
-                timeout=60,
-            )
+            try:
+                append = httpx.post(
+                    f"https://api.x.com/2/media/upload/{media_id}/append",
+                    headers=headers,
+                    data={"segment_index": str(index)},
+                    files={"media": ("chunk", chunk, "application/octet-stream")},
+                    timeout=60,
+                )
+            except httpx.HTTPError:
+                raise TransientPublishError("X media upload failed") from None
+            if append.status_code in {429, 500, 502, 503, 504}:
+                raise TransientPublishError("X media upload is unavailable")
             if append.status_code >= 400:
-                raise ValueError(_safe_error(append) or "X rejected a video chunk")
-        finalize = httpx.post(
-            f"https://api.x.com/2/media/upload/{media_id}/finalize",
-            headers=headers,
-            timeout=30,
-        )
+                raise ValueError(_media_error(append) or "X rejected a media chunk")
+        try:
+            finalize = httpx.post(
+                f"https://api.x.com/2/media/upload/{media_id}/finalize",
+                headers=headers,
+                timeout=30,
+            )
+        except httpx.HTTPError:
+            raise TransientPublishError("X media upload failed") from None
+        if finalize.status_code in {429, 500, 502, 503, 504}:
+            raise TransientPublishError("X media upload is unavailable")
         if finalize.status_code >= 400:
-            raise ValueError(_safe_error(finalize) or "X could not finalize the video")
+            raise ValueError(_media_error(finalize) or "X could not finalize the media")
         for _ in range(10):
             status = httpx.get(
                 "https://api.x.com/2/media/upload",
@@ -182,21 +225,67 @@ class XPublisher(PublisherPlugin):
             if not state or state == "succeeded":
                 return media_id
             if state == "failed":
-                raise ValueError("X video processing failed")
+                raise ValueError("X media processing failed")
             time.sleep(int(info.get("check_after_secs") or 1))
         return media_id
 
 
+def normalize_media(content: bytes, content_type: str, filename: str) -> tuple[str, str]:
+    sniffed = _sniff_media_type(content)
+    media_type = sniffed or (content_type or "").split(";")[0].strip().lower() or "application/octet-stream"
+    name = (filename or "asset").split("?")[0].strip() or "asset"
+    extension = {
+        "image/jpeg": ".jpg",
+        "image/png": ".png",
+        "image/gif": ".gif",
+        "image/webp": ".webp",
+        "video/mp4": ".mp4",
+        "video/webm": ".webm",
+        "video/quicktime": ".mov",
+    }.get(media_type)
+    if extension and not name.lower().endswith(extension) and "." not in name.rsplit("/", 1)[-1]:
+        name = f"{name}{extension}"
+    return media_type, name
+
+
+def _sniff_media_type(content: bytes) -> str:
+    if content.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if content.startswith(b"GIF87a") or content.startswith(b"GIF89a"):
+        return "image/gif"
+    if content.startswith(b"RIFF") and content[8:12] == b"WEBP":
+        return "image/webp"
+    if len(content) > 12 and content[4:8] == b"ftyp":
+        return "video/mp4"
+    if content.startswith(b"\x1aE\xdf\xa3"):
+        return "video/webm"
+    return ""
+
+
 def _media_id(payload: dict) -> str:
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
     media_id = (
         payload.get("id")
-        or (payload.get("data") or {}).get("id")
+        or data.get("id")
         or payload.get("media_id_string")
+        or data.get("media_id_string")
+        or payload.get("media_id")
+        or data.get("media_id")
         or ""
     )
     if not media_id:
         raise ValueError("X media upload returned no id")
     return str(media_id)
+
+
+def _media_error(response) -> str:
+    message = _safe_error(response)
+    lowered = message.lower()
+    if response.status_code in {401, 403} or "scope" in lowered or "media" in lowered and "permission" in lowered:
+        return f"{message} Reconnect the X account so it can grant media access."
+    return message
 
 
 def _safe_error(response) -> str:
@@ -205,12 +294,16 @@ def _safe_error(response) -> str:
     except Exception:
         return "X rejected the post"
     if isinstance(payload, dict):
+        missing = payload.get("missing_scopes")
+        if isinstance(missing, list) and missing:
+            return "X token is missing scopes: " + ", ".join(str(item) for item in missing)
         detail = payload.get("detail") or payload.get("title") or payload.get("error_description")
         if detail:
             return str(detail)[:500]
         errors = payload.get("errors")
         if isinstance(errors, list) and errors:
-            message = errors[0].get("message") or errors[0].get("detail")
+            first = errors[0] if isinstance(errors[0], dict) else {}
+            message = first.get("message") or first.get("detail") or first.get("title")
             if message:
                 return str(message)[:500]
     return "X rejected the post"
