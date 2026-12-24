@@ -124,7 +124,7 @@ class ConnectXAccountView(APIView):
         if account is None:
             return Response({"detail": "Account not found."}, status=status.HTTP_404_NOT_FOUND)
         try:
-            authorize_url = start_x_oauth(account)
+            authorize_url = start_x_oauth(account, redirect_uri=redirect_uri_for_request(request))
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"authorize_url": authorize_url})

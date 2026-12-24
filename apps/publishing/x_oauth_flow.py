@@ -18,7 +18,7 @@ def default_redirect_uri() -> str:
     return getattr(
         settings,
         "X_OAUTH_REDIRECT_URI",
-        "http://content.natiman.dev/oauth/x/callback/",
+        "https://content.natiman.dev/oauth/x/callback/",
     )
 
 

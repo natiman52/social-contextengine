@@ -5,7 +5,7 @@ from unittest.mock import patch
 from django.test import TestCase
 
 from apps.publishing.models import PublisherAccount, XOAuthAttempt
-from apps.publishing.x_oauth_flow import finish_x_oauth, start_x_oauth
+from apps.publishing.x_oauth_flow import finish_x_oauth, redirect_uri_for_request, start_x_oauth
 from plugins.publishers.x_oauth import generate_pkce_pair, has_media_permission, refresh_access_token
 from plugins.publishers.x_pub import _media_error, normalize_media
 
@@ -26,7 +26,7 @@ class XOAuthTests(TestCase):
             char_limit=280,
             credentials={"client_id": "cid", "client_secret": "secret"},
         )
-        url = start_x_oauth(account, redirect_uri="http://content.natiman.dev/oauth/x/callback/")
+        url = start_x_oauth(account, redirect_uri="https://content.natiman.dev/oauth/x/callback/")
         self.assertIn("code_challenge_method=S256", url)
         self.assertIn("client_id=cid", url)
         self.assertNotIn("media.write", url)
@@ -58,7 +58,7 @@ class XOAuthTests(TestCase):
             char_limit=280,
             credentials={"client_id": "cid", "client_secret": "secret"},
         )
-        start_x_oauth(account, redirect_uri="http://content.natiman.dev/oauth/x/callback/")
+        start_x_oauth(account, redirect_uri="https://content.natiman.dev/oauth/x/callback/")
         attempt = XOAuthAttempt.objects.get(account=account)
         with patch(
             "apps.publishing.x_oauth_flow.exchange_code",
